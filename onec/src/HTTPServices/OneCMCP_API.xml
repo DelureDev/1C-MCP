@@ -1,0 +1,148 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<MetaDataObject xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="2.17">
+	<HTTPService uuid="2481a73a-0351-4979-84d6-cba97a923e3e">
+		<Properties>
+			<Name>OneCMCP_API</Name>
+			<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>1C MCP · чтение данных и метаданных</v8:content></v8:item></Synonym>
+			<Comment/>
+			<RootURL>onec_mcp</RootURL>
+			<ReuseSessions>DontUse</ReuseSessions>
+			<SessionMaxAge>20</SessionMaxAge>
+		</Properties>
+		<ChildObjects>
+			<URLTemplate uuid="33295f1d-552c-49a6-bddf-bf62e1725de4">
+				<Properties>
+					<Name>Info</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/v1/info</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="a2bf6460-93c9-4ae6-a531-6d03d960902f">
+						<Properties>
+							<Name>GET</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>GET</HTTPMethod>
+							<Handler>Информация</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
+			<URLTemplate uuid="21685281-23c2-4d5b-8db1-f6978759fc92">
+				<Properties>
+					<Name>Search</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/v1/metadata/search</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="d736b8c8-5222-4f88-8e43-23e34d23fa37">
+						<Properties>
+							<Name>POST</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>POST</HTTPMethod>
+							<Handler>ПоискМетаданных</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
+			<URLTemplate uuid="bf04b304-a328-4eed-bf57-436aeb58b289">
+				<Properties>
+					<Name>Describe</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/v1/metadata/describe</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="29033137-4707-4e49-9832-5f099694de33">
+						<Properties>
+							<Name>POST</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>POST</HTTPMethod>
+							<Handler>ОписаниеОбъекта</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
+			<URLTemplate uuid="06651b19-98bc-4807-b0d4-0f7af8330bba">
+				<Properties>
+					<Name>Relations</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/v1/metadata/relations</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="ad8a2387-67bb-4a2c-bc33-a022b4516391">
+						<Properties>
+							<Name>POST</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>POST</HTTPMethod>
+							<Handler>СвязиОбъекта</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
+			<URLTemplate uuid="420cbcc0-f1a1-465e-ac46-62b627d431a4">
+				<Properties>
+					<Name>Schema</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/v1/reports/schema</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="c51177e4-f105-4155-8ac2-da3b61661d60">
+						<Properties>
+							<Name>POST</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>POST</HTTPMethod>
+							<Handler>СхемаОтчета</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
+			<URLTemplate uuid="a1be91f0-f1a1-465e-ac46-62b627d431a4">
+				<Properties>
+					<Name>Validate</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/v1/query/validate</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="a74f1b10-f105-4155-8ac2-da3b61661d60">
+						<Properties>
+							<Name>POST</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>POST</HTTPMethod>
+							<Handler>ПроверитьТекстЗапроса</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
+			<URLTemplate uuid="a1be91f1-f1a1-465e-ac46-62b627d431a4">
+				<Properties>
+					<Name>Execute</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/v1/query/execute</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="a74f1b11-f105-4155-8ac2-da3b61661d60">
+						<Properties>
+							<Name>POST</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>POST</HTTPMethod>
+							<Handler>ПолучитьРезультатЗапроса</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
+		</ChildObjects>
+	</HTTPService>
+</MetaDataObject>

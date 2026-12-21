@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<point xmlns="http://v8.1c.ru/8.2/virtual-resource-system"
+       base="/PUBLICATION" ib="File=&quot;DATABASE&quot;;"
+       enable="false" allowexecutescheduledjobs="off">
+    <ws enable="false" publishExtensionsByDefault="false"/>
+    <httpServices publishByDefault="false" publishExtensionsByDefault="false">
+        <service name="OneCMCP_API" rootUrl="onec_mcp" enable="true" reuseSessions="dontuse"/>
+    </httpServices>
+    <standardOData enable="false"/>
+</point>

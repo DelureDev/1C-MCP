@@ -1,0 +1,1118 @@
+{
+  "tools": [
+    {
+      "name": "list_bases",
+      "description": "Вернуть разрешённые псевдонимы баз текущего профиля без подключения к 1С.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "get_database_info",
+      "description": "Узнать конфигурацию, версию, часовой пояс и состояние привязки выбранной базы.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          }
+        },
+        "required": [
+          "base_id"
+        ]
+      }
+    },
+    {
+      "name": "get_capabilities",
+      "description": "Получить операции, ограничения и доступность исходников для выбранной базы.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          }
+        },
+        "required": [
+          "base_id"
+        ]
+      }
+    },
+    {
+      "name": "get_permissions",
+      "description": "Уточнить доступные операции пользователя. Права на конкретные строки проверяет 1С при чтении.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          }
+        },
+        "required": [
+          "base_id"
+        ]
+      }
+    },
+    {
+      "name": "list_metadata",
+      "description": "Перечислить объекты. Пустой kind означает все виды, пустой cursor открывает первую страницу.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 64
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "base_id",
+          "kind",
+          "limit",
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "search_metadata",
+      "description": "Искать по имени и синониму. Пустой kind означает все виды, пустой cursor открывает первую страницу.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 64
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "base_id",
+          "text",
+          "kind",
+          "limit",
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "describe_object",
+      "description": "Получить поля, типы и таблицы объекта по полному имени. Для первой страницы передать пустой cursor.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 257,
+            "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "base_id",
+          "object",
+          "limit",
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "validate_query",
+      "description": "Проверить один ВЫБРАТЬ РАЗРЕШЕННЫЕ с параметрами без выборки. При valid=false исправить запрос.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32768
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+                },
+                "value": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "string"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 0,
+                          "maxLength": 4096
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "value"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "number"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40,
+                          "pattern": "^-?(0|[1-9][0-9]*)([.][0-9]+)?$"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "value"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "date"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 19,
+                          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][1-9]|[123]0|31)T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "value"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "boolean"
+                          ]
+                        },
+                        "value": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "value"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "reference"
+                          ]
+                        },
+                        "object": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 257,
+                          "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+                        },
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                          "not": {
+                            "const": "00000000-0000-0000-0000-000000000000"
+                          }
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "object",
+                        "id"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "empty_reference"
+                          ]
+                        },
+                        "object": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 257,
+                          "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "object"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 64
+          },
+          "max_rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "required": [
+          "base_id",
+          "query",
+          "parameters",
+          "max_rows"
+        ]
+      }
+    },
+    {
+      "name": "execute_query",
+      "description": "Выполнить один ВЫБРАТЬ РАЗРЕШЕННЫЕ в правах текущего пользователя. При усечении нельзя делать вывод обо всех строках.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32768
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+                },
+                "value": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "string"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 0,
+                          "maxLength": 4096
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "value"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "number"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40,
+                          "pattern": "^-?(0|[1-9][0-9]*)([.][0-9]+)?$"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "value"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "date"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 19,
+                          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][1-9]|[123]0|31)T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "value"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "boolean"
+                          ]
+                        },
+                        "value": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "value"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "reference"
+                          ]
+                        },
+                        "object": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 257,
+                          "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+                        },
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                          "not": {
+                            "const": "00000000-0000-0000-0000-000000000000"
+                          }
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "object",
+                        "id"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "empty_reference"
+                          ]
+                        },
+                        "object": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 257,
+                          "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "object"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 64
+          },
+          "max_rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "required": [
+          "base_id",
+          "query",
+          "parameters",
+          "max_rows"
+        ]
+      }
+    },
+    {
+      "name": "get_relations",
+      "description": "Показать связи объекта по направлению. Для первой страницы передать пустой cursor.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 257,
+            "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "base_id",
+          "object",
+          "relation",
+          "limit",
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "get_register_recorders",
+      "description": "Перечислить возможные типы регистраторов. Для первой страницы передать пустой cursor.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 257,
+            "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "base_id",
+          "object",
+          "limit",
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "get_document_movements",
+      "description": "Прочитать видимые движения указанного документа по одному регистру.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "document": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "reference"
+                ]
+              },
+              "object": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 257,
+                "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "not": {
+                  "const": "00000000-0000-0000-0000-000000000000"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "object",
+              "id"
+            ]
+          },
+          "register": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 257,
+            "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+            },
+            "minItems": 1,
+            "maxItems": 32,
+            "uniqueItems": true
+          },
+          "max_rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "required": [
+          "base_id",
+          "document",
+          "register",
+          "fields",
+          "max_rows"
+        ]
+      }
+    },
+    {
+      "name": "list_reports",
+      "description": "Найти отчёты. Пустые text и cursor запрашивают начало списка.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 128
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "base_id",
+          "text",
+          "limit",
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "describe_report",
+      "description": "Показать описание отчёта. Для первой страницы передать пустой cursor.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 257,
+            "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "base_id",
+          "object",
+          "limit",
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "get_report_schema",
+      "description": "Получить разрешённое описание СКД без исполнения отчёта. Для первой страницы передать пустой cursor.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 257,
+            "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "base_id",
+          "object",
+          "limit",
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "search_code",
+      "description": "Искать в разрешённой выгрузке этой базы. Первый запрос с пустым cursor.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "base_id",
+          "text",
+          "limit",
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "get_module",
+      "description": "Прочитать строки разрешённого модуля по идентификатору из поиска.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "module_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "start_line": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "line_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": [
+          "base_id",
+          "module_id",
+          "start_line",
+          "line_count"
+        ]
+      }
+    },
+    {
+      "name": "get_procedure",
+      "description": "Прочитать фрагмент процедуры по имени в разрешённом модуле. Для первой страницы передать пустой cursor.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "module_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "procedure": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "base_id",
+          "module_id",
+          "procedure",
+          "limit",
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "get_sample_data",
+      "description": "Показать пример доступных строк по явно указанным полям.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 257,
+            "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+            },
+            "minItems": 1,
+            "maxItems": 32,
+            "uniqueItems": true
+          },
+          "max_rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "base_id",
+          "object",
+          "fields",
+          "max_rows"
+        ]
+      }
+    },
+    {
+      "name": "get_object_data",
+      "description": "Прочитать перечисленные поля доступного объекта по типизированной ссылке.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "reference": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "reference"
+                ]
+              },
+              "object": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 257,
+                "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "not": {
+                  "const": "00000000-0000-0000-0000-000000000000"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "object",
+              "id"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+            },
+            "minItems": 1,
+            "maxItems": 32,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "base_id",
+          "reference",
+          "fields"
+        ]
+      }
+    },
+    {
+      "name": "get_statistics",
+      "description": "Посчитать доступные строки или сумму по заданному числовому полю. Для count передать пустую строку field.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "base_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+          },
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 257,
+            "pattern": "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "count",
+              "sum"
+            ]
+          },
+          "field": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "base_id",
+          "object",
+          "operation",
+          "field"
+        ]
+      }
+    }
+  ]
+}

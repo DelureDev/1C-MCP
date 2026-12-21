@@ -1,0 +1,43 @@
+name: Check Windows alpha
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install syntax check dependencies
+        run: 'python -m pip install --only-binary=:all: -r tests/onec/requirements.txt'
+      - name: Check extension structure and BSL
+        run: python -B tests/onec/test_extension.py
+      - name: Test Go and start unpacked demo over stdio
+        run: python -B release/build.py --demo-only --out dist/ci
+      - name: Retain tested demo for manual review
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-demo
+          path: dist/ci/*-demo-windows-amd64.zip
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,1734 @@
+openapi: 3.1.1
+info:
+  title: Контракт Go ↔ расширение 1С
+  version: 1.0.0
+  description: Проект для синтетических демобаз. URL, конфигурация и объекты в примерах вымышлены. Семантика и ограничения
+    описаны в docs/Контракты.md.
+servers:
+- url: https://demo.invalid/trade/hs/onec_mcp/v1
+security:
+- BasicAuth: []
+paths:
+  /info:
+    get:
+      operationId: getInfo
+      summary: Прочитать контекст сеанса и возможности
+      parameters:
+      - $ref: '#/components/parameters/CallId'
+      responses:
+        '200':
+          description: Результат операции.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InfoResponse'
+              examples:
+                success:
+                  value:
+                    ok: true
+                    call_id: 00000000-0000-4000-8000-000000000001
+                    data:
+                      api_version: '1.0'
+                      cfe_version: 0.1.0
+                      instance_id: 00000000-0000-4000-8000-000000000002
+                      user_id: 00000000-0000-4000-8000-000000000003
+                      schema_revision: demo-v3
+                      configuration: ДемоТорговля
+                      configuration_version: 1.0.0
+                      platform_version: 8.3.27
+                      extensions:
+                      - name: OneCMCP
+                        version: 0.1.0
+                      extensions_complete: true
+                      base_timezone: Europe/Moscow
+                      operations:
+                      - metadata.search
+                      - metadata.describe
+                      - metadata.relations
+                      - reports.schema
+                      - query.validate
+                      - query.execute
+                      reference_kinds:
+                      - Справочник
+                      - Документ
+                      limits:
+                        max_rows: 500
+                        max_columns: 64
+                        max_response_bytes: 131072
+                        max_query_chars: 32768
+                        max_parameters: 64
+                        max_page_size: 50
+                      scope: accessible_to_current_user
+        '400':
+          $ref: '#/components/responses/Http400'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '404':
+          $ref: '#/components/responses/Http404'
+        '429':
+          $ref: '#/components/responses/Http429'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '504':
+          $ref: '#/components/responses/Http504'
+  /metadata/search:
+    post:
+      operationId: searchMetadata
+      summary: Найти доступные объекты либо получить список
+      parameters:
+      - $ref: '#/components/parameters/CallId'
+      - $ref: '#/components/parameters/InstanceId'
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/SchemaRevision'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+            examples:
+              request:
+                value:
+                  text: отгруз
+                  kind: Документ
+                  limit: 20
+                  cursor: ''
+      responses:
+        '200':
+          description: Результат операции.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+              examples:
+                success:
+                  value:
+                    ok: true
+                    call_id: 00000000-0000-4000-8000-000000000001
+                    data:
+                      items:
+                      - object: Документ.Отгрузка
+                        kind: Документ
+                        synonym: Отгрузка
+                      next_cursor: ''
+        '400':
+          $ref: '#/components/responses/Http400'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '404':
+          $ref: '#/components/responses/Http404'
+        '409':
+          $ref: '#/components/responses/Http409'
+        '413':
+          $ref: '#/components/responses/Http413'
+        '429':
+          $ref: '#/components/responses/Http429'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '504':
+          $ref: '#/components/responses/Http504'
+  /metadata/describe:
+    post:
+      operationId: describeMetadata
+      summary: Получить доступные элементы объекта
+      parameters:
+      - $ref: '#/components/parameters/CallId'
+      - $ref: '#/components/parameters/InstanceId'
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/SchemaRevision'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DescribeRequest'
+            examples:
+              request:
+                value:
+                  object: Документ.Отгрузка
+                  limit: 20
+                  cursor: ''
+      responses:
+        '200':
+          description: Результат операции.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DescriptionResponse'
+              examples:
+                success:
+                  value:
+                    ok: true
+                    call_id: 00000000-0000-4000-8000-000000000001
+                    data:
+                      item:
+                        object: Документ.Отгрузка
+                        kind: Документ
+                        synonym: Отгрузка
+                      members:
+                      - kind: field
+                        path: Сумма
+                        synonym: Сумма документа
+                        type_info:
+                          types:
+                          - number
+                          types_complete: true
+                          reference_targets: []
+                        access: read
+                      next_cursor: ''
+        '400':
+          $ref: '#/components/responses/Http400'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '404':
+          $ref: '#/components/responses/Http404'
+        '409':
+          $ref: '#/components/responses/Http409'
+        '413':
+          $ref: '#/components/responses/Http413'
+        '429':
+          $ref: '#/components/responses/Http429'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '504':
+          $ref: '#/components/responses/Http504'
+  /metadata/relations:
+    post:
+      operationId: getRelations
+      summary: Перечислить связи или возможные типы регистраторов
+      parameters:
+      - $ref: '#/components/parameters/CallId'
+      - $ref: '#/components/parameters/InstanceId'
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/SchemaRevision'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RelationsRequest'
+            examples:
+              request:
+                value:
+                  object: РегистрНакопления.Продажи
+                  relation: recorders
+                  limit: 20
+                  cursor: ''
+      responses:
+        '200':
+          description: Результат операции.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RelationsResponse'
+              examples:
+                success:
+                  value:
+                    ok: true
+                    call_id: 00000000-0000-4000-8000-000000000001
+                    data:
+                      object: РегистрНакопления.Продажи
+                      relation: recorders
+                      items:
+                      - object: Документ.Отгрузка
+                        path: ''
+                      next_cursor: ''
+        '400':
+          $ref: '#/components/responses/Http400'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '404':
+          $ref: '#/components/responses/Http404'
+        '409':
+          $ref: '#/components/responses/Http409'
+        '413':
+          $ref: '#/components/responses/Http413'
+        '429':
+          $ref: '#/components/responses/Http429'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '504':
+          $ref: '#/components/responses/Http504'
+  /reports/schema:
+    post:
+      operationId: getReportSchema
+      summary: Описать доступные элементы СКД
+      parameters:
+      - $ref: '#/components/parameters/CallId'
+      - $ref: '#/components/parameters/InstanceId'
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/SchemaRevision'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportRequest'
+            examples:
+              request:
+                value:
+                  object: Отчет.Продажи
+                  limit: 20
+                  cursor: ''
+      responses:
+        '200':
+          description: Результат операции.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportResponse'
+              examples:
+                success:
+                  value:
+                    ok: true
+                    call_id: 00000000-0000-4000-8000-000000000001
+                    data:
+                      object: Отчет.Продажи
+                      items:
+                      - kind: parameter
+                        name: НачалоПериода
+                        description: Дата начала
+                      next_cursor: ''
+        '400':
+          $ref: '#/components/responses/Http400'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '404':
+          $ref: '#/components/responses/Http404'
+        '409':
+          $ref: '#/components/responses/Http409'
+        '413':
+          $ref: '#/components/responses/Http413'
+        '429':
+          $ref: '#/components/responses/Http429'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '504':
+          $ref: '#/components/responses/Http504'
+  /query/validate:
+    post:
+      operationId: validateQuery
+      summary: Проверить структуру без чтения строк
+      parameters:
+      - $ref: '#/components/parameters/CallId'
+      - $ref: '#/components/parameters/InstanceId'
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/SchemaRevision'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryRequest'
+            examples:
+              request:
+                value:
+                  query: ВЫБРАТЬ РАЗРЕШЕННЫЕ СУММА(О.Сумма) КАК Итого ИЗ Документ.Отгрузка КАК О ГДЕ О.Проведен И О.Дата >=
+                    &С И О.Дата < &До
+                  parameters:
+                  - name: С
+                    value:
+                      type: date
+                      value: '2026-03-01T00:00:00'
+                  - name: До
+                    value:
+                      type: date
+                      value: '2026-04-01T00:00:00'
+                  max_rows: 1
+              invalid:
+                value:
+                  query: ВЫБРАТЬ РАЗРЕШЕННЫЕ СУММА(О.СуммаОшибка) КАК Итого ИЗ Документ.Отгрузка КАК О ГДЕ О.Проведен И О.Дата
+                    >= &С И О.Дата < &До
+                  parameters:
+                  - name: С
+                    value:
+                      type: date
+                      value: '2026-03-01T00:00:00'
+                  - name: До
+                    value:
+                      type: date
+                      value: '2026-04-01T00:00:00'
+                  max_rows: 1
+      responses:
+        '200':
+          description: Результат операции.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationResponse'
+              examples:
+                success:
+                  value:
+                    ok: true
+                    call_id: 00000000-0000-4000-8000-000000000001
+                    data:
+                      valid: true
+                      checked:
+                      - syntax
+                      - read_policy
+                      - sources
+                      - fields
+                      - parameters
+                      deferred:
+                      - row_access
+                      - runtime_types
+                      - runtime_limits
+                      sources:
+                      - Документ.Отгрузка
+                      fields:
+                      - Документ.Отгрузка.Сумма
+                      - Документ.Отгрузка.Проведен
+                      - Документ.Отгрузка.Дата
+                      issues: []
+                invalid:
+                  value:
+                    ok: true
+                    call_id: 00000000-0000-4000-8000-000000000001
+                    data:
+                      valid: false
+                      checked:
+                      - syntax
+                      - read_policy
+                      - sources
+                      - fields
+                      deferred:
+                      - parameters
+                      - row_access
+                      - runtime_types
+                      - runtime_limits
+                      sources:
+                      - Документ.Отгрузка
+                      fields: []
+                      issues:
+                      - code: UNKNOWN_OR_FORBIDDEN
+                        message: Поле недоступно или не найдено.
+                        line: 1
+                        column: 29
+        '400':
+          $ref: '#/components/responses/Http400'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '404':
+          $ref: '#/components/responses/Http404'
+        '409':
+          $ref: '#/components/responses/Http409'
+        '413':
+          $ref: '#/components/responses/Http413'
+        '422':
+          $ref: '#/components/responses/Http422'
+        '429':
+          $ref: '#/components/responses/Http429'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '504':
+          $ref: '#/components/responses/Http504'
+  /query/execute:
+    post:
+      operationId: executeQuery
+      summary: Проверить и выполнить выборку
+      parameters:
+      - $ref: '#/components/parameters/CallId'
+      - $ref: '#/components/parameters/InstanceId'
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/SchemaRevision'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryRequest'
+            examples:
+              request:
+                value:
+                  query: ВЫБРАТЬ РАЗРЕШЕННЫЕ СУММА(О.Сумма) КАК Итого ИЗ Документ.Отгрузка КАК О ГДЕ О.Проведен И О.Дата >=
+                    &С И О.Дата < &До
+                  parameters:
+                  - name: С
+                    value:
+                      type: date
+                      value: '2026-03-01T00:00:00'
+                  - name: До
+                    value:
+                      type: date
+                      value: '2026-04-01T00:00:00'
+                  max_rows: 1
+              list:
+                value:
+                  query: ВЫБРАТЬ РАЗРЕШЕННЫЕ О.Сумма КАК Сумма ИЗ Документ.Отгрузка КАК О ГДЕ О.Проведен И О.Дата >= &С И
+                    О.Дата < &До УПОРЯДОЧИТЬ ПО О.Ссылка
+                  parameters:
+                  - name: С
+                    value:
+                      type: date
+                      value: '2026-03-01T00:00:00'
+                  - name: До
+                    value:
+                      type: date
+                      value: '2026-04-01T00:00:00'
+                  max_rows: 1
+      responses:
+        '200':
+          description: Результат операции.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultResponse'
+              examples:
+                success:
+                  value:
+                    ok: true
+                    call_id: 00000000-0000-4000-8000-000000000001
+                    data:
+                      columns:
+                      - name: Итого
+                        type_info:
+                          types:
+                          - number
+                          types_complete: true
+                          reference_targets: []
+                      rows:
+                      - - type: number
+                          value: '9007199254740993.10'
+                      row_count: 1
+                      truncated: false
+                      cut_reason: none
+                      scope: accessible_to_current_user
+                empty:
+                  value:
+                    ok: true
+                    call_id: 00000000-0000-4000-8000-000000000001
+                    data:
+                      columns:
+                      - name: Сумма
+                        type_info:
+                          types:
+                          - number
+                          types_complete: true
+                          reference_targets: []
+                      rows: []
+                      row_count: 0
+                      truncated: false
+                      cut_reason: none
+                      scope: accessible_to_current_user
+                  summary: Пример ответа на запрос list
+                partial:
+                  value:
+                    ok: true
+                    call_id: 00000000-0000-4000-8000-000000000001
+                    data:
+                      columns:
+                      - name: Сумма
+                        type_info:
+                          types:
+                          - number
+                          types_complete: true
+                          reference_targets: []
+                      rows:
+                      - - type: number
+                          value: '9007199254740993.10'
+                      row_count: 1
+                      truncated: true
+                      cut_reason: rows
+                      scope: accessible_to_current_user
+                  summary: Пример ответа на запрос list
+        '400':
+          $ref: '#/components/responses/Http400'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '404':
+          $ref: '#/components/responses/Http404'
+        '409':
+          $ref: '#/components/responses/Http409'
+        '413':
+          $ref: '#/components/responses/Http413'
+        '422':
+          $ref: '#/components/responses/Http422'
+        '429':
+          $ref: '#/components/responses/Http429'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '504':
+          $ref: '#/components/responses/Http504'
+components:
+  securitySchemes:
+    BasicAuth:
+      type: http
+      scheme: basic
+      description: Только через HTTPS с проверкой сертификата. Индивидуальный пользователь 1С.
+  parameters:
+    CallId:
+      in: header
+      name: X-Call-Id
+      required: true
+      schema:
+        $ref: '#/components/schemas/CallId'
+      example: 00000000-0000-4000-8000-000000000001
+    InstanceId:
+      in: header
+      name: X-Expected-Instance
+      required: true
+      schema:
+        $ref: '#/components/schemas/InstanceId'
+      example: 00000000-0000-4000-8000-000000000002
+    UserId:
+      in: header
+      name: X-Expected-User
+      required: true
+      schema:
+        $ref: '#/components/schemas/UserId'
+      example: 00000000-0000-4000-8000-000000000003
+    SchemaRevision:
+      in: header
+      name: X-Expected-Schema
+      required: true
+      schema:
+        $ref: '#/components/schemas/SchemaRevision'
+      example: demo-v3
+  responses:
+    Http400:
+      description: Неверный формат или неподдерживаемая возможность (UNSUPPORTED).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            failure:
+              value:
+                ok: false
+                call_id: 00000000-0000-4000-8000-000000000001
+                error:
+                  code: INVALID_REQUEST
+                  message: Неверный формат.
+                  issues: []
+                  execution: not_started
+    Http403:
+      description: Операция недоступна.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            failure:
+              value:
+                ok: false
+                call_id: 00000000-0000-4000-8000-000000000001
+                error:
+                  code: ACCESS_DENIED
+                  message: Операция недоступна.
+                  issues: []
+                  execution: not_started
+    Http404:
+      description: Объект не найден или недоступен.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            failure:
+              value:
+                ok: false
+                call_id: 00000000-0000-4000-8000-000000000001
+                error:
+                  code: NOT_AVAILABLE
+                  message: Объект не найден или недоступен.
+                  issues: []
+                  execution: not_started
+    Http409:
+      description: Обновите подключение.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            failure:
+              value:
+                ok: false
+                call_id: 00000000-0000-4000-8000-000000000001
+                error:
+                  code: CONTEXT_CHANGED
+                  message: Обновите подключение.
+                  issues: []
+                  execution: not_started
+    Http413:
+      description: Запрос или минимальный результат не укладывается в лимит.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            failure:
+              value:
+                ok: false
+                call_id: 00000000-0000-4000-8000-000000000001
+                error:
+                  code: LIMIT_EXCEEDED
+                  message: Превышен допустимый размер запроса.
+                  issues: []
+                  execution: not_started
+    Http422:
+      description: Требуется исправление запроса.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            failure:
+              value:
+                ok: false
+                call_id: 00000000-0000-4000-8000-000000000001
+                error:
+                  code: INVALID_QUERY
+                  message: Требуется исправление запроса.
+                  issues:
+                  - code: UNKNOWN_OR_FORBIDDEN
+                    message: Поле недоступно или не найдено.
+                    line: 1
+                    column: 29
+                  execution: not_started
+    Http429:
+      description: Исчерпан лимит одновременных запросов.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            failure:
+              value:
+                ok: false
+                call_id: 00000000-0000-4000-8000-000000000001
+                error:
+                  code: BUSY
+                  message: Исчерпан лимит одновременных запросов.
+                  issues: []
+                  execution: not_started
+    Http500:
+      description: Ошибка обработки.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            failure:
+              value:
+                ok: false
+                call_id: 00000000-0000-4000-8000-000000000001
+                error:
+                  code: INTERNAL
+                  message: Ошибка обработки.
+                  issues: []
+                  execution: failed
+    Http504:
+      description: Завершение не подтверждено.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            failure:
+              value:
+                ok: false
+                call_id: 00000000-0000-4000-8000-000000000001
+                error:
+                  code: EXECUTION_UNKNOWN
+                  message: Завершение не подтверждено.
+                  issues: []
+                  execution: unknown
+    Http401:
+      description: Публикация отклонила аутентификацию. Тело платформы не передаётся клиенту.
+  schemas:
+    CallId:
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+    InstanceId:
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+    UserId:
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+    SchemaRevision:
+      type: string
+      minLength: 1
+      maxLength: 96
+      pattern: ^[A-Za-z0-9._-]+$
+    ObjectName:
+      type: string
+      minLength: 1
+      maxLength: 257
+      pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+    Issue:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum:
+          - SYNTAX
+          - UNKNOWN_OR_FORBIDDEN
+          - PARAMETER
+          - READ_POLICY
+          - UNSUPPORTED
+          - LIMIT
+        message:
+          type: string
+          minLength: 1
+          maxLength: 256
+        line:
+          type: integer
+          minimum: 1
+          maximum: 32768
+        column:
+          type: integer
+          minimum: 1
+          maximum: 32768
+      required:
+      - code
+      - message
+    Limits:
+      type: object
+      additionalProperties: false
+      properties:
+        max_rows:
+          type: integer
+          minimum: 1
+          maximum: 500
+        max_columns:
+          type: integer
+          minimum: 1
+          maximum: 64
+        max_response_bytes:
+          type: integer
+          minimum: 1
+          maximum: 131072
+        max_query_chars:
+          type: integer
+          minimum: 1
+          maximum: 32768
+        max_parameters:
+          type: integer
+          minimum: 1
+          maximum: 64
+        max_page_size:
+          type: integer
+          minimum: 1
+          maximum: 50
+      required:
+      - max_rows
+      - max_columns
+      - max_response_bytes
+      - max_query_chars
+      - max_parameters
+      - max_page_size
+    Info:
+      type: object
+      additionalProperties: false
+      properties:
+        api_version:
+          type: string
+          enum:
+          - '1.0'
+        cfe_version:
+          type: string
+          minLength: 1
+          maxLength: 96
+          pattern: ^[A-Za-z0-9._-]+$
+        instance_id:
+          $ref: '#/components/schemas/InstanceId'
+        user_id:
+          $ref: '#/components/schemas/UserId'
+        schema_revision:
+          $ref: '#/components/schemas/SchemaRevision'
+        configuration:
+          type: string
+          minLength: 1
+          maxLength: 256
+        configuration_version:
+          type: string
+          minLength: 1
+          maxLength: 96
+        platform_version:
+          type: string
+          minLength: 1
+          maxLength: 96
+        extensions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 128
+              version:
+                type: string
+                minLength: 0
+                maxLength: 96
+            required:
+            - name
+            - version
+          minItems: 0
+          maxItems: 128
+        extensions_complete:
+          type: boolean
+        base_timezone:
+          type: string
+          minLength: 1
+          maxLength: 96
+        operations:
+          type: array
+          items:
+            type: string
+            enum:
+            - metadata.search
+            - metadata.describe
+            - metadata.relations
+            - reports.schema
+            - query.validate
+            - query.execute
+          minItems: 0
+          maxItems: 6
+          uniqueItems: true
+        reference_kinds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          minItems: 0
+          maxItems: 32
+        limits:
+          $ref: '#/components/schemas/Limits'
+        scope:
+          type: string
+          enum:
+          - accessible_to_current_user
+      required:
+      - api_version
+      - cfe_version
+      - instance_id
+      - user_id
+      - schema_revision
+      - configuration
+      - configuration_version
+      - platform_version
+      - extensions
+      - extensions_complete
+      - base_timezone
+      - operations
+      - reference_kinds
+      - limits
+      - scope
+    SearchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          minLength: 0
+          maxLength: 128
+        kind:
+          type: string
+          minLength: 0
+          maxLength: 64
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        cursor:
+          type: string
+          minLength: 0
+          maxLength: 1024
+      required:
+      - text
+      - kind
+      - limit
+      - cursor
+    MetadataItem:
+      type: object
+      additionalProperties: false
+      properties:
+        object:
+          type: string
+          minLength: 1
+          maxLength: 257
+          pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+        kind:
+          type: string
+          minLength: 1
+          maxLength: 64
+        synonym:
+          type: string
+          minLength: 0
+          maxLength: 256
+      required:
+      - object
+      - kind
+      - synonym
+    Search:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetadataItem'
+          minItems: 0
+          maxItems: 50
+        next_cursor:
+          type: string
+          minLength: 0
+          maxLength: 1024
+      required:
+      - items
+      - next_cursor
+    DescribeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        object:
+          type: string
+          minLength: 1
+          maxLength: 257
+          pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        cursor:
+          type: string
+          minLength: 0
+          maxLength: 1024
+      required:
+      - object
+      - limit
+      - cursor
+    TypeInfo:
+      type: object
+      additionalProperties: false
+      properties:
+        types:
+          type: array
+          items:
+            type: string
+            enum:
+            - string
+            - date
+            - number
+            - boolean
+            - reference
+            - empty_reference
+            - 'null'
+            - undefined
+          minItems: 0
+          maxItems: 8
+        types_complete:
+          type: boolean
+        reference_targets:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 257
+            pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+          minItems: 0
+          maxItems: 64
+      required:
+      - types
+      - types_complete
+      - reference_targets
+    Member:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+          - field
+          - dimension
+          - resource
+          - attribute
+          - table_part
+          - table_field
+          - virtual_table
+          - parameter
+          - enum_value
+        path:
+          type: string
+          minLength: 1
+          maxLength: 512
+        synonym:
+          type: string
+          minLength: 0
+          maxLength: 256
+        type_info:
+          $ref: '#/components/schemas/TypeInfo'
+        access:
+          type: string
+          enum:
+          - read
+          - restricted
+          - unknown
+      required:
+      - kind
+      - path
+      - synonym
+      - type_info
+      - access
+    Description:
+      type: object
+      additionalProperties: false
+      properties:
+        item:
+          $ref: '#/components/schemas/MetadataItem'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/Member'
+          minItems: 0
+          maxItems: 50
+        next_cursor:
+          type: string
+          minLength: 0
+          maxLength: 1024
+      required:
+      - item
+      - members
+      - next_cursor
+    RelationsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        object:
+          type: string
+          minLength: 1
+          maxLength: 257
+          pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+        relation:
+          type: string
+          enum:
+          - outgoing
+          - incoming
+          - recorders
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        cursor:
+          type: string
+          minLength: 0
+          maxLength: 1024
+      required:
+      - object
+      - relation
+      - limit
+      - cursor
+    Relations:
+      type: object
+      additionalProperties: false
+      properties:
+        object:
+          type: string
+          minLength: 1
+          maxLength: 257
+          pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+        relation:
+          type: string
+          enum:
+          - outgoing
+          - incoming
+          - recorders
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              object:
+                type: string
+                minLength: 1
+                maxLength: 257
+                pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+              path:
+                type: string
+                minLength: 0
+                maxLength: 512
+            required:
+            - object
+            - path
+          minItems: 0
+          maxItems: 50
+        next_cursor:
+          type: string
+          minLength: 0
+          maxLength: 1024
+      required:
+      - object
+      - relation
+      - items
+      - next_cursor
+    ReportRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        object:
+          type: string
+          minLength: 1
+          maxLength: 257
+          pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        cursor:
+          type: string
+          minLength: 0
+          maxLength: 1024
+      required:
+      - object
+      - limit
+      - cursor
+    Report:
+      type: object
+      additionalProperties: false
+      properties:
+        object:
+          type: string
+          minLength: 1
+          maxLength: 257
+          pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              kind:
+                type: string
+                enum:
+                - dataset
+                - parameter
+                - filter
+                - expression
+              name:
+                type: string
+                minLength: 1
+                maxLength: 256
+              description:
+                type: string
+                minLength: 0
+                maxLength: 4096
+            required:
+            - kind
+            - name
+            - description
+          minItems: 0
+          maxItems: 50
+        next_cursor:
+          type: string
+          minLength: 0
+          maxLength: 1024
+      required:
+      - object
+      - items
+      - next_cursor
+    TextValue:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum:
+          - string
+        value:
+          type: string
+          minLength: 0
+          maxLength: 4096
+      required:
+      - type
+      - value
+    NumberValue:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum:
+          - number
+        value:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: ^-?(0|[1-9][0-9]*)([.][0-9]+)?$
+      required:
+      - type
+      - value
+    DateValue:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum:
+          - date
+        value:
+          type: string
+          minLength: 1
+          maxLength: 19
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][1-9]|[123]0|31)T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$
+      required:
+      - type
+      - value
+    BooleanValue:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum:
+          - boolean
+        value:
+          type: boolean
+      required:
+      - type
+      - value
+    ReferenceValue:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum:
+          - reference
+        object:
+          type: string
+          minLength: 1
+          maxLength: 257
+          pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+        id:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+      required:
+      - type
+      - object
+      - id
+    EmptyReference:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum:
+          - empty_reference
+        object:
+          type: string
+          minLength: 1
+          maxLength: 257
+          pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+      required:
+      - type
+      - object
+    NullValue:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum:
+          - 'null'
+      required:
+      - type
+    UndefinedValue:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum:
+          - undefined
+      required:
+      - type
+    ParameterValue:
+      oneOf:
+      - $ref: '#/components/schemas/TextValue'
+      - $ref: '#/components/schemas/NumberValue'
+      - $ref: '#/components/schemas/DateValue'
+      - $ref: '#/components/schemas/BooleanValue'
+      - $ref: '#/components/schemas/ReferenceValue'
+      - $ref: '#/components/schemas/EmptyReference'
+    Cell:
+      oneOf:
+      - $ref: '#/components/schemas/TextValue'
+      - $ref: '#/components/schemas/NumberValue'
+      - $ref: '#/components/schemas/DateValue'
+      - $ref: '#/components/schemas/BooleanValue'
+      - $ref: '#/components/schemas/ReferenceValue'
+      - $ref: '#/components/schemas/EmptyReference'
+      - $ref: '#/components/schemas/NullValue'
+      - $ref: '#/components/schemas/UndefinedValue'
+    Parameter:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+        value:
+          $ref: '#/components/schemas/ParameterValue'
+      required:
+      - name
+      - value
+    QueryRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 32768
+        parameters:
+          type: array
+          items:
+            $ref: '#/components/schemas/Parameter'
+          minItems: 0
+          maxItems: 64
+        max_rows:
+          type: integer
+          minimum: 1
+          maximum: 500
+      required:
+      - query
+      - parameters
+      - max_rows
+    Validation:
+      type: object
+      additionalProperties: false
+      properties:
+        valid:
+          type: boolean
+        checked:
+          type: array
+          items:
+            type: string
+            enum:
+            - syntax
+            - read_policy
+            - sources
+            - fields
+            - parameters
+            - row_access
+            - runtime_types
+            - runtime_limits
+          minItems: 0
+          maxItems: 8
+        deferred:
+          type: array
+          items:
+            type: string
+            enum:
+            - syntax
+            - read_policy
+            - sources
+            - fields
+            - parameters
+            - row_access
+            - runtime_types
+            - runtime_limits
+          minItems: 0
+          maxItems: 8
+        sources:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 257
+            pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+          minItems: 0
+          maxItems: 128
+        fields:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 512
+          minItems: 0
+          maxItems: 256
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+          minItems: 0
+          maxItems: 10
+      required:
+      - valid
+      - checked
+      - deferred
+      - sources
+      - fields
+      - issues
+      allOf:
+      - if:
+          properties:
+            valid:
+              const: true
+        then:
+          properties:
+            issues:
+              maxItems: 0
+        else:
+          properties:
+            issues:
+              minItems: 1
+    Column:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+        type_info:
+          $ref: '#/components/schemas/TypeInfo'
+      required:
+      - name
+      - type_info
+    Result:
+      type: object
+      additionalProperties: false
+      properties:
+        columns:
+          type: array
+          items:
+            $ref: '#/components/schemas/Column'
+          minItems: 1
+          maxItems: 64
+        rows:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/Cell'
+            minItems: 1
+            maxItems: 64
+          minItems: 0
+          maxItems: 500
+        row_count:
+          type: integer
+          minimum: 0
+          maximum: 500
+        truncated:
+          type: boolean
+        cut_reason:
+          type: string
+          enum:
+          - none
+          - rows
+          - bytes
+        scope:
+          type: string
+          enum:
+          - accessible_to_current_user
+      required:
+      - columns
+      - rows
+      - row_count
+      - truncated
+      - cut_reason
+      - scope
+      allOf:
+      - if:
+          properties:
+            truncated:
+              const: false
+        then:
+          properties:
+            cut_reason:
+              const: none
+        else:
+          properties:
+            cut_reason:
+              enum:
+              - rows
+              - bytes
+            row_count:
+              minimum: 1
+            rows:
+              minItems: 1
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: false
+          type: boolean
+        call_id:
+          $ref: '#/components/schemas/CallId'
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              enum:
+              - INVALID_REQUEST
+              - ACCESS_DENIED
+              - NOT_AVAILABLE
+              - CONTEXT_CHANGED
+              - UNSUPPORTED
+              - INVALID_QUERY
+              - LIMIT_EXCEEDED
+              - BUSY
+              - INTERNAL
+              - EXECUTION_UNKNOWN
+            message:
+              type: string
+              minLength: 1
+              maxLength: 256
+            issues:
+              type: array
+              items:
+                $ref: '#/components/schemas/Issue'
+              minItems: 0
+              maxItems: 10
+            execution:
+              type: string
+              enum:
+              - not_started
+              - failed
+              - unknown
+          required:
+          - code
+          - message
+          - issues
+          - execution
+      required:
+      - ok
+      - call_id
+      - error
+    InfoResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+        call_id:
+          $ref: '#/components/schemas/CallId'
+        data:
+          $ref: '#/components/schemas/Info'
+      required:
+      - ok
+      - call_id
+      - data
+    SearchResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+        call_id:
+          $ref: '#/components/schemas/CallId'
+        data:
+          $ref: '#/components/schemas/Search'
+      required:
+      - ok
+      - call_id
+      - data
+    DescriptionResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+        call_id:
+          $ref: '#/components/schemas/CallId'
+        data:
+          $ref: '#/components/schemas/Description'
+      required:
+      - ok
+      - call_id
+      - data
+    RelationsResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+        call_id:
+          $ref: '#/components/schemas/CallId'
+        data:
+          $ref: '#/components/schemas/Relations'
+      required:
+      - ok
+      - call_id
+      - data
+    ReportResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+        call_id:
+          $ref: '#/components/schemas/CallId'
+        data:
+          $ref: '#/components/schemas/Report'
+      required:
+      - ok
+      - call_id
+      - data
+    ValidationResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+        call_id:
+          $ref: '#/components/schemas/CallId'
+        data:
+          $ref: '#/components/schemas/Validation'
+      required:
+      - ok
+      - call_id
+      - data
+    ResultResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+        call_id:
+          $ref: '#/components/schemas/CallId'
+        data:
+          $ref: '#/components/schemas/Result'
+      required:
+      - ok
+      - call_id
+      - data

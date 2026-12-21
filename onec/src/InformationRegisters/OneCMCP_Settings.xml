@@ -1,0 +1,98 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<MetaDataObject xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" version="2.17">
+	<InformationRegister uuid="b66ab3b8-8c30-451b-a7fc-fe17fae359d8">
+		<InternalInfo>
+			<xr:GeneratedType name="InformationRegisterRecord.OneCMCP_Settings" category="Record">
+				<xr:TypeId>cf01e04a-7b58-4ad7-9e65-35aafc62ed68</xr:TypeId>
+				<xr:ValueId>b05a8122-032a-4def-985d-ce1cadbf2ba9</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterManager.OneCMCP_Settings" category="Manager">
+				<xr:TypeId>7b54b44f-3719-4a5b-bb85-f85e38034a64</xr:TypeId>
+				<xr:ValueId>d62b537d-7aaf-4d46-a816-40e21bccf0f7</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterSelection.OneCMCP_Settings" category="Selection">
+				<xr:TypeId>5043b578-e138-4459-9369-e70293a08f76</xr:TypeId>
+				<xr:ValueId>7490438d-8b24-4af1-ac25-770df02cc6eb</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterList.OneCMCP_Settings" category="List">
+				<xr:TypeId>91fbb2b0-428b-48c7-a7e9-5945f658a01a</xr:TypeId>
+				<xr:ValueId>a00b07e1-3a51-45ce-835e-8d4a97063663</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterRecordSet.OneCMCP_Settings" category="RecordSet">
+				<xr:TypeId>f841fa66-dff8-4e49-926d-a36f191de786</xr:TypeId>
+				<xr:ValueId>6e794469-fa40-4a29-914f-c9ca95078bd8</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterRecordKey.OneCMCP_Settings" category="RecordKey">
+				<xr:TypeId>2c507bd5-c129-4452-a73e-c2373835fd34</xr:TypeId>
+				<xr:ValueId>4f7b4a2a-6548-44ae-877f-11fa64665050</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterRecordManager.OneCMCP_Settings" category="RecordManager">
+				<xr:TypeId>7f23f869-cc81-444a-a18f-bf4fc93a8eb4</xr:TypeId>
+				<xr:ValueId>6add0ada-9a55-497d-8221-84480eedb854</xr:ValueId>
+			</xr:GeneratedType>
+		</InternalInfo>
+		<Properties>
+			<Name>OneCMCP_Settings</Name>
+			<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>1C MCP · настройки базы</v8:content></v8:item></Synonym>
+			<UseStandardCommands>true</UseStandardCommands>
+			<EditType>InDialog</EditType>
+			<InformationRegisterPeriodicity>Nonperiodical</InformationRegisterPeriodicity>
+			<WriteMode>Independent</WriteMode>
+			<DataLockControlMode>Managed</DataLockControlMode>
+			<FullTextSearch>DontUse</FullTextSearch>
+		</Properties>
+		<ChildObjects>
+			<Resource uuid="60826502-7a66-47da-9159-3455e50f3991">
+				<Properties>
+					<Name>ИдентификаторБазы</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Идентификатор базы (UUID)</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>36</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Resource>
+			<Resource uuid="1afa8114-4bb0-4ae1-a635-f6d38c4fc430">
+				<Properties>
+					<Name>Ревизия</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Ревизия схемы</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>64</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Resource>
+			<Dimension uuid="e5177fc5-cdd6-4a5e-9e48-ee9dccfd3b0b">
+				<Properties>
+					<Name>КлючНастройки</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Ключ настройки (main)</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>4</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Master>false</Master>
+					<MainFilter>true</MainFilter>
+					<DenyIncompleteValues>true</DenyIncompleteValues>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Dimension>
+		</ChildObjects>
+	</InformationRegister>
+</MetaDataObject>
