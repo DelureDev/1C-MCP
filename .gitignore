@@ -26,6 +26,7 @@ ConfigDumpInfo.xml
 calls.jsonl
 demo-results.jsonl
 profile.json
+developer.json
 stand.json
 agentport.json
 .connect.lock

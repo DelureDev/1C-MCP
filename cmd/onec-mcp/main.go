@@ -14,6 +14,7 @@ import (
 	"onec-mcp/internal/app"
 	"onec-mcp/internal/auditlog"
 	"onec-mcp/internal/demo"
+	"onec-mcp/internal/developer"
 	"onec-mcp/internal/domain"
 	"onec-mcp/internal/live"
 	"onec-mcp/internal/mcp"
@@ -27,6 +28,9 @@ const usage = `1C MCP · локальный сервер для 1С
   1c-mcp setup --demo analyst|accountant [--dir каталог]
   1c-mcp connect --base идентификатор --label название --url https://сервер/публикация --instance UUID --dir абсолютный-каталог
   1c-mcp doctor --config абсолютный-путь-к-profile.json
+  1c-mcp dev-init --target имя --source путь-к-1Cv8.1CD --dir новый-каталог --configuration имя --version версия --scope модуль [--scope модуль] [--designer путь-к-1cv8.exe] [--user имя] [--include-text [--allow-edits]] [--timeout-seconds 1800]
+  1c-mcp doctor --developer --config абсолютный-путь-к-developer.json
+  1c-mcp serve --stdio --developer --config абсолютный-путь-к-developer.json
   1c-mcp inspect-sources --dump каталог [--object Вид.Имя]
   1c-mcp index-sources --config профиль --base идентификатор --dump каталог --out разрешение.json --object Вид.Имя [--common Имя] [--include-text]
   1c-mcp clients --config абсолютный-путь-к-profile.json --dir каталог [--allow-queries] [--allow-analysis [--export-dir каталог]] [--allow-writes] [--sources разрешение.json]
@@ -69,6 +73,28 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return nil
 	case "version", "--version":
 		fmt.Fprintln(out, mcp.Version)
+		return nil
+	case "dev-init":
+		var opt developer.Options
+		flags.StringVar(&opt.Target, "target", "", "")
+		flags.StringVar(&opt.Source, "source", "", "")
+		flags.StringVar(&opt.Dir, "dir", "", "")
+		flags.StringVar(&opt.Configuration, "configuration", "", "")
+		flags.StringVar(&opt.Version, "version", "", "")
+		flags.StringVar(&opt.User, "user", "", "")
+		flags.BoolVar(&opt.IncludeText, "include-text", false, "")
+		flags.BoolVar(&opt.AllowEdits, "allow-edits", false, "")
+		flags.IntVar(&opt.TimeoutSeconds, "timeout-seconds", 1800, "")
+		designer := flags.String("designer", "", "")
+		repeat("scope", &opt.Scopes)
+		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 {
+			return bad
+		}
+		if f := developer.Init(ctx, opt, *designer); f != nil {
+			return f
+		}
+		fmt.Fprintln(out, filepath.Join(opt.Dir, "developer.json"))
+		fmt.Fprintln(out, filepath.Join(opt.Dir, "clients", "codex.toml"))
 		return nil
 	case "setup":
 		persona := flags.String("demo", "", "")
@@ -139,6 +165,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return nil
 	case "serve", "doctor":
 		config := flags.String("config", "", "")
+		dev := flags.Bool("developer", false, "")
 		var stdio, capture, queries, allowQueries, allowWrites, allowAnalysis bool
 		var exportDir string
 		if args[0] == "serve" {
@@ -153,6 +180,33 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		}
 		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *config == "" || (args[0] == "serve" && !stdio) {
 			return bad
+		}
+		if *dev {
+			mixed := false
+			flags.Visit(func(f *flag.Flag) {
+				switch f.Name {
+				case "stdio", "developer", "config":
+				default:
+					mixed = true
+				}
+			})
+			if mixed {
+				return bad
+			}
+			engine, f := developer.Open(*config)
+			if f != nil {
+				return f
+			}
+			defer engine.Close()
+			if args[0] == "doctor" {
+				fmt.Fprintf(out, "[OK] 1C MCP %s · проверены профиль разработчика и Конфигуратор · инструментов %d\n", mcp.DeveloperVersion, len(engine.Tools()))
+				return nil
+			}
+			server, err := mcp.NewDeveloper(engine)
+			if err != nil {
+				return err
+			}
+			return server.Run(ctx, &sdk.StdioTransport{})
 		}
 		p, err := profile.Load(*config)
 		if err != nil {

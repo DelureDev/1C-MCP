@@ -15,6 +15,9 @@ import (
 //go:embed mcp-tools-v1.json
 var Tools []byte
 
+//go:embed mcp-developer-v1.json
+var DeveloperTools []byte
+
 //go:embed onec-http-v1.openapi.yaml
 var spec []byte
 

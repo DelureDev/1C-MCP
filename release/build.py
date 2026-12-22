@@ -17,7 +17,8 @@ NAME = f"1c-mcp-v{VERSION}"
 STANDARD = "OneCMCP.cfe"
 DOCS = ("START.md", "README.md", "RELEASE_NOTES.md", "LICENSE", "CHANGELOG.md", "SECURITY.md", "VERSION",
         "docs/clients.md", "docs/1c.md", "docs/build.md", "docs/example.md", "docs/queries.md",
-        "docs/reports.md", "docs/sources.md", "docs/tools.md", "docs/write.md",
+        "docs/reports.md", "docs/sources.md", "docs/tools.md", "docs/write.md", "docs/developer.md",
+        "contracts/mcp-developer-v1.json",
         "contracts/mcp-tools-v1.json", "contracts/onec-http-v1.openapi.yaml",
         "onec/iis/default.vrd.template", "onec/New-LocalStand.ps1", "onec/Connect-LocalStand.ps1")
 ENV = dict(os.environ, CGO_ENABLED="0", GOOS="windows", GOARCH="amd64", GOENV="off",
@@ -88,6 +89,12 @@ def check_catalog(target):
     require(len(tools) == len(set(tools)) and sorted(documented) == sorted(tools),
             "The public tool guide must document every MCP tool exactly once")
     require(f"Все {len(tools)} инструментов" in guide, "Stale tool count")
+    dev = json.loads((target / "contracts/mcp-developer-v1.json").read_text(encoding="utf-8"))
+    names = [entry["name"] for entry in dev["tools"]]
+    text = (target / "docs/developer.md").read_text(encoding="utf-8")
+    listed = re.findall(r"^\| `(dev_[a-z_]+)` \|", text, re.M)
+    require(len(names) == len(set(names)) == 8 and sorted(listed) == sorted(names)
+            and not set(names).intersection(tools), "Incorrect or mixed developer tool guide")
 
 
 def check_links(target):

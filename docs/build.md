@@ -27,7 +27,7 @@ python -m venv .venv
 
 ```powershell
 python -B release/build.py --demo-only --out dist/ci
-python -B release/build.py --designer 'C:\Program Files\1cv8\8.3.27.2074\bin\1cv8.exe' --out dist/beta
+python -B release/build.py --designer 'C:\Program Files\1cv8\8.3.27.2074\bin\1cv8.exe' --out dist/v0.3.0-dev
 ```
 
 Сценарий копирует только файлы из `release/files.txt`, сверяет справочник инструментов с контрактом MCP, проверяет внутренние ссылки, собирает EXE в отдельном каталоге, запускает тесты и добавляет уведомления о лицензиях зависимостей. Для полной сборки сценарий вызывает `onec/Build-Standard.ps1`. Конфигуратор создаёт пустую временную базу и загружает XML расширения. Существующие информационные базы не используются.
