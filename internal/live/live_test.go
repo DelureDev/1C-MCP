@@ -247,13 +247,19 @@ func TestLiveQueryOptInAndUnknownExecution(t *testing.T) {
 	}
 	check(domain.Execute, domain.Denied)
 	check(domain.Validate, domain.Denied)
+	i.CFE = "0.8.0-pilot"
+	check(domain.Totals, domain.Denied)
 	r.AllowQueries = true
-	if len(app.New(p, r).Tools()) != 18 {
+	if len(app.New(p, r).Tools()) != 20 {
 		t.Fatal("query tools missing")
 	}
 	i.Operations = i.Operations[:1]
 	check(domain.Execute, domain.Denied)
+	check(domain.Totals, domain.Denied)
 	i.Operations = i.Operations[:2]
+	i.CFE = "0.7.0-pilot"
+	check(domain.Totals, domain.Denied)
+	i.CFE = "0.8.0-pilot"
 	forged := domain.Execute
 	forged.Path = domain.Validate.Path
 	check(forged, domain.Denied)
@@ -263,7 +269,22 @@ func TestLiveQueryOptInAndUnknownExecution(t *testing.T) {
 	check(domain.Execute, domain.ExecutionUnknown)
 	check(domain.Execute, domain.Busy)
 	check(domain.Validate, domain.Busy)
+	check(domain.Totals, domain.Busy)
 	if calls != 1 {
+		t.Fatalf("unexpected HTTP calls %d", calls)
+	}
+	// A new process might dispatch totals first. The quarantine must work
+	// in both directions, including after a validation call is attempted.
+	r = &Reader{Profile: p, Store: r.Store, Transport: r.Transport, AllowQueries: true}
+	i.Limits.Columns = 16
+	body = map[string]any{"register": "РегистрНакопления.Склад", "mode": "balance",
+		"dimensions": []string{"Товар"}, "resources": []string{"Количество"},
+		"end": "2019-01-28T10:00:00", "filters": []any{}, "max_rows": 1}
+	check(domain.Totals, domain.ExecutionUnknown)
+	check(domain.Validate, domain.Busy)
+	check(domain.Execute, domain.Busy)
+	check(domain.Totals, domain.Busy)
+	if calls != 2 {
 		t.Fatalf("unexpected HTTP calls %d", calls)
 	}
 }

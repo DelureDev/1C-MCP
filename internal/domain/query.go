@@ -1,6 +1,9 @@
 package domain
 
-import "unicode/utf8"
+import (
+	"math"
+	"unicode/utf8"
+)
 
 const QueryBytes = 256 << 10
 
@@ -10,5 +13,8 @@ func WithinLimits(body map[string]any, limits Limits) bool {
 	text, ok := body["query"].(string)
 	params, pok := body["parameters"].([]any)
 	n, nok := body["max_rows"].(float64)
-	return ok && pok && nok && utf8.RuneCountInString(text) <= limits.QueryChars && len(params) <= limits.Parameters && n <= float64(limits.Rows)
+	chars := utf8.RuneCountInString(text)
+	return ok && pok && nok && chars >= 1 && chars <= min(limits.QueryChars, 65536) &&
+		len(params) <= min(limits.Parameters, 128) && n >= 1 && n <= float64(min(limits.Rows, 1000)) &&
+		n == math.Trunc(n)
 }

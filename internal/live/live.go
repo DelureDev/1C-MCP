@@ -24,17 +24,20 @@ type Store interface {
 	Write(string, Secret) error
 }
 type Reader struct {
-	Profile      profile.Profile
-	Store        Store
-	Transport    http.RoundTripper
-	AllowQueries bool
-	active       sync.Map // one query per instance in this MCP process
+	Profile       profile.Profile
+	Store         Store
+	Transport     http.RoundTripper
+	AllowAnalysis bool
+	AllowQueries  bool
+	AllowWrites   bool
+	active        sync.Map // one query per instance in this MCP process
 }
 
-func (r *Reader) QueriesEnabled() bool { return r.AllowQueries }
+func (r *Reader) QueriesEnabled() bool  { return r.AllowQueries || r.AllowAnalysis }
+func (r *Reader) AnalysisEnabled() bool { return r.AllowAnalysis }
 
 func (r *Reader) granted(i domain.Info) bool {
-	return r.AllowQueries && slices.Contains(i.Operations, domain.Validate.Operation) && slices.Contains(i.Operations, domain.Execute.Operation)
+	return r.QueriesEnabled() && slices.Contains(i.Operations, domain.Validate.Operation) && slices.Contains(i.Operations, domain.Execute.Operation)
 }
 
 var discovery = [...]domain.Route{domain.Search, domain.Describe, domain.Relations, domain.Report}
@@ -105,12 +108,28 @@ func (r *Reader) Info(ctx context.Context, base, id string) (domain.Info, *domai
 	} else {
 		i.References = []string{}
 	}
+	if r.AllowAnalysis && domain.SupportsAnalysis(i, false) {
+		ops = append(ops, domain.Snapshot.Operation)
+		if domain.SupportsAnalysis(i, true) {
+			ops = append(ops, domain.RunReport.Operation)
+		}
+	} else {
+		i.Limits.SnapshotRows, i.Limits.SnapshotBytes, i.Limits.SnapshotTimeout = 0, 0, 0
+		i.SnapshotEngine = ""
+	}
+	if r.AllowWrites && slices.Contains(i.Operations, "write") {
+		ops = append(ops, "write")
+	}
 	i.Operations = ops
 	return i, nil
 }
 func (r *Reader) Read(ctx context.Context, base, id string, i domain.Info, route domain.Route, body map[string]any) (data map[string]any, fault *domain.Fault) {
-	if route == domain.Validate || route == domain.Execute {
-		if !r.granted(i) {
+	analysis := domain.AnalysisRoute(route)
+	if analysis && (!r.AllowAnalysis || !domain.SupportsAnalysis(i, route == domain.RunReport || route == domain.ReportOptions)) {
+		return nil, domain.Denied
+	}
+	if route == domain.Validate || route == domain.Execute || route == domain.Totals || route == domain.Snapshot || route == domain.RunReport {
+		if !r.granted(i) || (route == domain.Totals && !domain.TotalsSupported(i.CFE)) {
 			return nil, domain.Denied
 		}
 		if _, busy := r.active.LoadOrStore(i.Instance, struct{}{}); busy {
@@ -123,7 +142,7 @@ func (r *Reader) Read(ctx context.Context, base, id string, i domain.Info, route
 				r.active.Delete(i.Instance)
 			}
 		}()
-	} else if !slices.Contains(discovery[:], route) || !slices.Contains(i.Operations, route.Operation) {
+	} else if (!analysis && !slices.Contains(discovery[:], route)) || !slices.Contains(i.Operations, route.Operation) {
 		return nil, domain.Denied
 	}
 	c, b, f := r.client(base)

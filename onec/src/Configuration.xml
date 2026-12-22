@@ -47,7 +47,7 @@
 			<ScriptVariant>Russian</ScriptVariant>
 			<DefaultRoles/>
 			<Vendor/>
-			<Version>0.3.0-pilot</Version>
+			<Version>0.11.0-pilot</Version>
 			<DefaultLanguage>Language.Русский</DefaultLanguage>
 			<BriefInformation/>
 			<DetailedInformation/>
@@ -61,8 +61,13 @@
 			<Role>OneCMCP_Setup</Role>
 			<Role>OneCMCP_Schema</Role>
 			<Role>OneCMCP_Query</Role>
+			<Role>OneCMCP_Write</Role>
+			<Role>OneCMCP_Analysis</Role>
+			<CommonModule>OneCMCP_Server</CommonModule>
 			<HTTPService>OneCMCP_API</HTTPService>
 			<InformationRegister>OneCMCP_Settings</InformationRegister>
+			<InformationRegister>OneCMCP_WriteRules</InformationRegister>
+			<InformationRegister>OneCMCP_WriteLog</InformationRegister>
 		</ChildObjects>
 	</Configuration>
 </MetaDataObject>

@@ -2,13 +2,53 @@ openapi: 3.1.1
 info:
   title: Контракт Go ↔ расширение 1С
   version: 1.0.0
-  description: Проект для синтетических демобаз. URL, конфигурация и объекты в примерах вымышлены. Семантика и ограничения
-    описаны в docs/Контракты.md.
+  description: Контракт стандартного расширения OneCMCP. URL, конфигурация и объекты в примерах вымышлены.
+    Настройка подключения и ограничения описаны в docs/1c.md и docs/queries.md.
 servers:
 - url: https://demo.invalid/trade/hs/onec_mcp/v1
 security:
 - BasicAuth: []
 paths:
+  /write:
+    post:
+      operationId: writeChange
+      description: До 65536 байт. Права и версия проверяются в 1С. Конфликт контекста, версии или ключа возвращает 409. Отсутствие квитанции возвращает 404. При потере ответа клиент проверяет статус без автоматической повторной записи.
+      parameters:
+      - $ref: "#/components/parameters/CallId"
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/UserId"
+      - $ref: "#/components/parameters/SchemaRevision"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WriteRequest"
+      responses:
+        "200":
+          description: Validated write result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WriteResponse"
+        '400':
+          $ref: '#/components/responses/Http400'
+        '401':
+          $ref: '#/components/responses/Http401'
+        '403':
+          $ref: '#/components/responses/Http403'
+        '404':
+          $ref: '#/components/responses/Http404'
+        '409':
+          $ref: '#/components/responses/Http409'
+        '413':
+          $ref: '#/components/responses/Http413'
+        '429':
+          $ref: '#/components/responses/Http429'
+        '500':
+          $ref: '#/components/responses/Http500'
+        '504':
+          $ref: '#/components/responses/Http504'
   /info:
     get:
       operationId: getInfo
@@ -29,7 +69,7 @@ paths:
                     call_id: 00000000-0000-4000-8000-000000000001
                     data:
                       api_version: '1.0'
-                      cfe_version: 0.1.0
+                      cfe_version: 0.11.0-pilot
                       instance_id: 00000000-0000-4000-8000-000000000002
                       user_id: 00000000-0000-4000-8000-000000000003
                       schema_revision: demo-v3
@@ -38,7 +78,7 @@ paths:
                       platform_version: 8.3.27
                       extensions:
                       - name: OneCMCP
-                        version: 0.1.0
+                        version: 0.11.0-pilot
                       extensions_complete: true
                       base_timezone: Europe/Moscow
                       operations:
@@ -260,7 +300,7 @@ paths:
   /reports/schema:
     post:
       operationId: getReportSchema
-      summary: Описать доступные элементы СКД
+      summary: Описать схему СКД или получить разрешённые варианты и настройки для запуска
       parameters:
       - $ref: '#/components/parameters/CallId'
       - $ref: '#/components/parameters/InstanceId'
@@ -271,7 +311,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ReportRequest'
+              oneOf:
+                - $ref: '#/components/schemas/ReportRequest'
+                - $ref: '#/components/schemas/ReportOptionsRequest'
             examples:
               request:
                 value:
@@ -284,7 +326,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportResponse'
+                oneOf:
+                  - $ref: '#/components/schemas/ReportResponse'
+                  - $ref: '#/components/schemas/ReportOptionsResponse'
               examples:
                 success:
                   value:
@@ -437,7 +481,7 @@ paths:
   /query/execute:
     post:
       operationId: executeQuery
-      summary: Проверить и выполнить выборку
+      summary: Выполнить чтение, сформировать отчёт СКД или запросить остановку задания
       parameters:
       - $ref: '#/components/parameters/CallId'
       - $ref: '#/components/parameters/InstanceId'
@@ -448,7 +492,12 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/QueryRequest'
+              oneOf:
+                - $ref: '#/components/schemas/QueryRequest'
+                - $ref: '#/components/schemas/TotalsRequest'
+                - $ref: '#/components/schemas/SnapshotRequest'
+                - $ref: '#/components/schemas/RunReportRequest'
+                - $ref: '#/components/schemas/CancelReadRequest'
             examples:
               request:
                 value:
@@ -484,7 +533,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ResultResponse'
+                oneOf:
+                  - $ref: '#/components/schemas/ResultResponse'
+                  - $ref: '#/components/schemas/SnapshotResponse'
+                  - $ref: '#/components/schemas/CancelReadResponse'
               examples:
                 success:
                   value:
@@ -648,7 +700,7 @@ components:
                   issues: []
                   execution: not_started
     Http409:
-      description: Обновите подключение.
+      description: Изменился контекст, состояние или версия объекта либо ключ уже использован для другого запроса.
       content:
         application/json:
           schema:
@@ -750,6 +802,488 @@ components:
     Http401:
       description: Публикация отклонила аутентификацию. Тело платформы не передаётся клиенту.
   schemas:
+    WriteFields:
+      type: "array"
+      minItems: 1
+      maxItems: 64
+      items:
+        type: "object"
+        additionalProperties: false
+        properties:
+          name:
+            type: "string"
+            pattern: "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$"
+          type:
+            enum: ["string", "number", "date", "boolean", "reference", "enum"]
+          value:
+            type: "string"
+            maxLength: 16384
+          object:
+            type: "string"
+            pattern: "^(Справочник|Документ|Перечисление)\\.[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$"
+        required: ["name", "type", "value"]
+        allOf:
+          - 'if':
+              properties:
+                type:
+                  enum: ["reference", "enum"]
+            'then':
+              required: ["object"]
+            'else':
+              'not':
+                required: ["object"]
+          - 'if':
+              properties:
+                type:
+                  const: "boolean"
+            'then':
+              properties:
+                value:
+                  enum: ["true", "false"]
+          - 'if':
+              properties:
+                type:
+                  const: "reference"
+            'then':
+              properties:
+                value:
+                  type: "string"
+                  pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                object:
+                  type: "string"
+                  pattern: "^(Справочник|Документ)\\.[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$"
+          - 'if':
+              properties:
+                type:
+                  const: "enum"
+            'then':
+              properties:
+                value:
+                  type: "string"
+                  pattern: "^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$"
+                object:
+                  pattern: "^Перечисление\\.[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$"
+          - 'if':
+              properties:
+                type:
+                  const: "number"
+            'then':
+              properties:
+                value:
+                  pattern: "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+          - 'if':
+              properties:
+                type:
+                  const: "date"
+            'then':
+              properties:
+                value:
+                  pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$"
+    WriteRequest:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        properties:
+          mode:
+            const: policy
+        required:
+        - mode
+      - type: object
+        additionalProperties: false
+        properties:
+          mode:
+            const: preview
+          object:
+            type: string
+            pattern: ^(Справочник|Документ)\.[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$
+          action:
+            enum:
+            - create
+            - create_based
+            - update
+            - post
+            - unpost
+            - mark_delete
+            - unmark_delete
+          target_id:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          fields:
+            $ref: '#/components/schemas/WriteFields'
+          rows:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items:
+              type: object
+              additionalProperties: false
+              properties:
+                section:
+                  type: string
+                  pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$
+                line:
+                  type: integer
+                  minimum: 0
+                  maximum: 100000
+                fields:
+                  $ref: '#/components/schemas/WriteFields'
+              required:
+              - section
+              - line
+              - fields
+          basis: &documentBasis
+            type: object
+            additionalProperties: false
+            properties:
+              object: &documentType
+                type: string
+                pattern: ^Документ\.[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$
+              id:
+                type: string
+                pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            required:
+            - object
+            - id
+        required:
+        - mode
+        - object
+        - action
+        allOf:
+        - if:
+            properties:
+              action:
+                const: create_based
+          then:
+            required:
+            - basis
+            properties:
+              object: *documentType
+            not:
+              anyOf:
+              - required:
+                - target_id
+              - required:
+                - rows
+          else:
+            not:
+              anyOf:
+              - required:
+                - basis
+            allOf:
+            - if:
+                properties:
+                  action:
+                    const: create
+              then:
+                not:
+                  anyOf:
+                  - required:
+                    - target_id
+                  - required:
+                    - expected_version
+              else:
+                required:
+                - target_id
+            - if:
+                properties:
+                  action:
+                    enum:
+                    - create
+                    - update
+              then:
+                anyOf:
+                - required:
+                  - fields
+                - required:
+                  - rows
+              else:
+                not:
+                  anyOf:
+                  - required:
+                    - fields
+                  - required:
+                    - rows
+      - type: object
+        additionalProperties: false
+        properties:
+          diagnostics:
+            const: true
+          mode:
+            const: apply
+          object:
+            type: string
+            pattern: ^(Справочник|Документ)\.[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$
+          action:
+            enum:
+            - create
+            - create_based
+            - update
+            - post
+            - unpost
+            - mark_delete
+            - unmark_delete
+          target_id:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          fields:
+            $ref: '#/components/schemas/WriteFields'
+          rows:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items:
+              type: object
+              additionalProperties: false
+              properties:
+                section:
+                  type: string
+                  pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$
+                line:
+                  type: integer
+                  minimum: 0
+                  maximum: 100000
+                fields:
+                  $ref: '#/components/schemas/WriteFields'
+              required:
+              - section
+              - line
+              - fields
+          request_id:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          expected_version:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+          basis: *documentBasis
+        required:
+        - mode
+        - object
+        - action
+        - request_id
+        allOf:
+        - if:
+            properties:
+              action:
+                const: create_based
+          then:
+            required:
+            - basis
+            - expected_version
+            properties:
+              object: *documentType
+            not:
+              anyOf:
+              - required:
+                - target_id
+              - required:
+                - rows
+          else:
+            not:
+              anyOf:
+              - required:
+                - basis
+            allOf:
+            - if:
+                properties:
+                  action:
+                    const: create
+              then:
+                not:
+                  anyOf:
+                  - required:
+                    - target_id
+                  - required:
+                    - expected_version
+              else:
+                required:
+                - target_id
+                - expected_version
+            - if:
+                properties:
+                  action:
+                    enum:
+                    - create
+                    - update
+              then:
+                anyOf:
+                - required:
+                  - fields
+                - required:
+                  - rows
+              else:
+                not:
+                  anyOf:
+                  - required:
+                    - fields
+                  - required:
+                    - rows
+      - type: object
+        additionalProperties: false
+        properties:
+          mode:
+            const: status
+          request_id:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        required:
+        - mode
+        - request_id
+    WriteResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+        call_id:
+          type: string
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        data:
+          oneOf:
+          - $ref: '#/components/schemas/WriteRejection'
+          - type: object
+            additionalProperties: false
+            properties:
+              rules:
+                type: array
+                maxItems: 100
+                items:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    object:
+                      type: string
+                      pattern: ^(Справочник|Документ)\.[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$
+                    action:
+                      enum:
+                      - create
+                      - create_based
+                      - update
+                      - post
+                      - unpost
+                      - mark_delete
+                      - unmark_delete
+                    fields:
+                      type: array
+                      maxItems: 64
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 257
+                    basis_objects:
+                      type: array
+                      minItems: 1
+                      maxItems: 100
+                      uniqueItems: true
+                      items: *documentType
+                  required:
+                  - object
+                  - action
+                  - fields
+                  allOf:
+                  - if:
+                      properties:
+                        action:
+                          const: create_based
+                    then:
+                      required:
+                      - basis_objects
+                      properties:
+                        object: *documentType
+                    else:
+                      not:
+                        anyOf:
+                        - required:
+                          - basis_objects
+            required:
+            - rules
+          - type: object
+            additionalProperties: false
+            properties:
+              state:
+                enum:
+                - preview
+                - applied
+              object:
+                type: string
+                pattern: ^(Справочник|Документ)\.[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$
+              action:
+                enum:
+                - create
+                - create_based
+                - update
+                - post
+                - unpost
+                - mark_delete
+                - unmark_delete
+              target_id:
+                anyOf:
+                - type: string
+                  pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                - const: ''
+              version:
+                anyOf:
+                - type: string
+                  pattern: ^[0-9a-f]{64}$
+                - const: ''
+              request_id:
+                type: string
+                pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            required:
+            - state
+            - object
+            - action
+            - target_id
+            - version
+            - request_id
+            allOf:
+            - if:
+                properties:
+                  action:
+                    const: create_based
+              then:
+                properties:
+                  object: *documentType
+                allOf:
+                - if:
+                    properties:
+                      state:
+                        const: preview
+                  then:
+                    properties:
+                      target_id:
+                        const: ''
+                      version:
+                        minLength: 64
+                  else:
+                    properties:
+                      target_id:
+                        minLength: 1
+                      version:
+                        minLength: 64
+              else:
+                allOf:
+                - if:
+                    properties:
+                      state:
+                        const: preview
+                      action:
+                        const: create
+                  then:
+                    properties:
+                      target_id:
+                        const: ''
+                      version:
+                        const: ''
+                  else:
+                    properties:
+                      target_id:
+                        minLength: 1
+                      version:
+                        minLength: 64
+      required:
+      - ok
+      - call_id
+      - data
     CallId:
       type: string
       format: uuid
@@ -807,7 +1341,7 @@ components:
         max_rows:
           type: integer
           minimum: 1
-          maximum: 500
+          maximum: 1000
         max_columns:
           type: integer
           minimum: 1
@@ -815,19 +1349,38 @@ components:
         max_response_bytes:
           type: integer
           minimum: 1
-          maximum: 131072
+          maximum: 2097152
         max_query_chars:
           type: integer
           minimum: 1
-          maximum: 32768
+          maximum: 65536
         max_parameters:
           type: integer
           minimum: 1
-          maximum: 64
+          maximum: 128
         max_page_size:
           type: integer
           minimum: 1
           maximum: 50
+        max_snapshot_rows: {type: integer, minimum: 1, maximum: 50000}
+        max_snapshot_bytes: {type: integer, minimum: 131072, maximum: 16777216}
+        snapshot_timeout_seconds: {type: integer, minimum: 1, maximum: 180}
+        max_sources:
+          type: integer
+          minimum: 1
+          maximum: 20
+        max_joins:
+          type: integer
+          minimum: 0
+          maximum: 15
+        max_subquery_depth:
+          type: integer
+          minimum: 0
+          maximum: 5
+        query_timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 60
       required:
       - max_rows
       - max_columns
@@ -891,6 +1444,7 @@ components:
           type: string
           minLength: 1
           maxLength: 96
+        snapshot_engine: {type: string, enum: [inline, background]}
         operations:
           type: array
           items:
@@ -902,8 +1456,11 @@ components:
             - reports.schema
             - query.validate
             - query.execute
+            - query.snapshot
+            - reports.execute
+            - write
           minItems: 0
-          maxItems: 6
+          maxItems: 9
           uniqueItems: true
         reference_kinds:
           type: array
@@ -1400,23 +1957,29 @@ components:
       - name
       - value
     QueryRequest:
+      description: >-
+        Начиная с CFE 0.10 требуется ВЫБРАТЬ РАЗРЕШЕННЫЕ в начале каждого шага. Вложенные выборки
+        и продолжения ОБЪЕДИНИТЬ пишутся без РАЗРЕШЕННЫЕ. Пакет до 8 шагов создаёт
+        только локальные временные таблицы до единственного конечного результата.
+        Доступны табличные части, вычисления, группировка, ИТОГИ и виртуальные таблицы
+        накопления. Проверяются источники, проекции и ограничения всего пакета.
       type: object
       additionalProperties: false
       properties:
         query:
           type: string
           minLength: 1
-          maxLength: 32768
+          maxLength: 65536
         parameters:
           type: array
           items:
             $ref: '#/components/schemas/Parameter'
           minItems: 0
-          maxItems: 64
+          maxItems: 128
         max_rows:
           type: integer
           minimum: 1
-          maximum: 500
+          maximum: 1000
       required:
       - query
       - parameters
@@ -1458,14 +2021,15 @@ components:
           minItems: 0
           maxItems: 8
         sources:
+          description: Включает физические источники вложенных выборок. Для среза указывается имя регистра без суффикса.
           type: array
           items:
             type: string
             minLength: 1
-            maxLength: 257
-            pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+            maxLength: 386
+            pattern: ^([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*|(Документ|Справочник)[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*)$
           minItems: 0
-          maxItems: 128
+          maxItems: 20
         fields:
           type: array
           items:
@@ -1533,11 +2097,11 @@ components:
             minItems: 1
             maxItems: 64
           minItems: 0
-          maxItems: 500
+          maxItems: 1000
         row_count:
           type: integer
           minimum: 0
-          maximum: 500
+          maximum: 1000
         truncated:
           type: boolean
         cut_reason:
@@ -1728,6 +2292,344 @@ components:
           $ref: '#/components/schemas/CallId'
         data:
           $ref: '#/components/schemas/Result'
+      required:
+      - ok
+      - call_id
+      - data
+
+    WriteRejection:
+      type: object
+      additionalProperties: false
+      required: [state, rolled_back, request_id, object, action, target_id, stage, issues]
+      properties:
+        state:
+          const: rejected
+        rolled_back:
+          const: true
+        request_id:
+          type: string
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        object:
+          type: string
+          pattern: ^(Справочник|Документ)\.[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$
+        action:
+          enum: [create, create_based, update, post, unpost, mark_delete, unmark_delete]
+        target_id:
+          type: string
+          pattern: ^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$
+        stage:
+          enum: [validation, write, post]
+        issues:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, section, line, field]
+            properties:
+              code:
+                enum: [REQUIRED, INVALID_VALUE, PRICE_LIMIT, PAYMENT_SCHEDULE, PAYMENT_DATE, VAT_RATE, BUSINESS_RULE, VALIDATION_FAILED, WRITE_FAILED]
+              section:
+                type: string
+                pattern: ^([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127})?$
+              field:
+                type: string
+                pattern: ^([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127})?$
+              line:
+                type: integer
+                minimum: 0
+                maximum: 100000
+
+    TotalsRequest:
+      description: Итоги регистра накопления. Исключающая граница end. Для оборота обязательна включающая граница start. Пустая дата 1С для границ запрещена.
+      type: object
+      additionalProperties: false
+      properties:
+        register:
+          type: string
+          maxLength: 146
+          pattern: ^РегистрНакопления[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}$
+        mode:
+          type: string
+          enum: [balance, turnover]
+        start: &totalsDate
+          type: string
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$'
+          not: {const: '0001-01-01T00:00:00'}
+        end: *totalsDate
+        dimensions: &totalsFields
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$
+          minItems: 1
+          maxItems: 8
+        resources: *totalsFields
+        filters:
+          type: array
+          items:
+            $ref: '#/components/schemas/Parameter'
+          maxItems: 8
+        max_rows:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required: [register, mode, end, dimensions, resources, filters, max_rows]
+      oneOf:
+      - properties:
+          mode: {const: balance}
+        not: {required: [start]}
+      - properties:
+          mode: {const: turnover}
+        required: [start]
+
+    ReportOptionsRequest:
+      description: Пустое имя даёт список разрешённых штатных отчётов. Имя отчёта даёт варианты, параметры, поля и ресурсы.
+      type: object
+      additionalProperties: false
+      required: [work, object, limit, cursor]
+      properties:
+        work: {type: string, const: options}
+        object: {type: string, maxLength: 257, pattern: '^(Отчет[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*)?$'}
+        limit: {type: integer, minimum: 1, maximum: 50}
+        cursor: {type: string, maxLength: 1024}
+    ReportOptions:
+      type: object
+      additionalProperties: false
+      required: [object, items, next_cursor]
+      properties:
+        object: {type: string, maxLength: 257}
+        items:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, name, description]
+            properties:
+              kind: {type: string, enum: [report, variant, active_filter, parameter, field, resource]}
+              name: {type: string, minLength: 1, maxLength: 256}
+              description: {type: string, maxLength: 4096}
+        next_cursor: {type: string, maxLength: 1024}
+    SnapshotRequest:
+      description: Та же проверка языка, что у QueryRequest. Верхняя граница результата задаётся max_snapshot_rows.
+      type: object
+      additionalProperties: false
+      required: [work, job_id, query, parameters, max_rows]
+      properties:
+        work: {type: string, const: query}
+        job_id: {$ref: '#/components/schemas/CallId'}
+        query: {type: string, minLength: 1, maxLength: 65536}
+        parameters:
+          type: array
+          maxItems: 128
+          items: {$ref: '#/components/schemas/Parameter'}
+        max_rows: {type: integer, minimum: 1, maximum: 50000}
+    ReportPeriod:
+      type: object
+      additionalProperties: false
+      required: [type, start, end]
+      properties:
+        type: {type: string, const: period}
+        start: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][1-9]|[123]0|31)T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$'}
+        end: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][1-9]|[123]0|31)T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$'}
+    ReportPath:
+      type: string
+      minLength: 1
+      maxLength: 141
+      pattern: '^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]{0,127}([.](Код|Наименование))?$'
+    RunReportRequest:
+      type: object
+      additionalProperties: false
+      required: [work, job_id, object, variant, parameters, filters, fields, group_by, max_rows]
+      properties:
+        work: {type: string, const: report}
+        job_id: {$ref: '#/components/schemas/CallId'}
+        object: {type: string, maxLength: 257, pattern: '^Отчет[.][A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$'}
+        variant: {type: string, minLength: 1, maxLength: 256}
+        parameters:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, value]
+            properties:
+              name: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_]*$'}
+              value:
+                oneOf:
+                - $ref: '#/components/schemas/ReportPeriod'
+                - $ref: '#/components/schemas/TextValue'
+                - $ref: '#/components/schemas/NumberValue'
+                - $ref: '#/components/schemas/DateValue'
+                - $ref: '#/components/schemas/BooleanValue'
+        filters:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, op, value]
+            properties:
+              field: {$ref: '#/components/schemas/ReportPath'}
+              op: {type: string, enum: [eq, ne, gt, gte, lt, lte]}
+              value: {$ref: '#/components/schemas/ParameterValue'}
+        fields:
+          type: array
+          minItems: 1
+          maxItems: 64
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/ReportPath'}
+        group_by:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/ReportPath'}
+        max_rows: {type: integer, minimum: 1, maximum: 50000}
+    CancelReadRequest:
+      type: object
+      additionalProperties: false
+      required: [work, job_id]
+      properties:
+        work: {type: string, const: cancel}
+        job_id: {$ref: '#/components/schemas/CallId'}
+    CancelRead:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state: {type: string, enum: [cancel_requested, not_running]}
+    Snapshot:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required: [state, result]
+        properties:
+          state: {type: string, const: completed}
+          result: {$ref: '#/components/schemas/SnapshotResult'}
+      - type: object
+        additionalProperties: false
+        required: [state]
+        properties:
+          state: {type: string, enum: [cancelled, timeout, unknown]}
+      - type: object
+        additionalProperties: false
+        required: [state, code]
+        properties:
+          state: {type: string, const: failed}
+          code:
+            type: string
+            enum: [ACCESS_DENIED, CONTEXT_CHANGED, NOT_AVAILABLE, INVALID_REQUEST, INVALID_QUERY,
+                   QUERY_EXECUTION, REPORT_SETTINGS, REPORT_LAYOUT, REPORT_EXECUTION, REPORT_FIELDS,
+                   LIMIT_EXCEEDED, JOB_FAILED, JOB_RESULT]
+    SnapshotResult:
+      type: object
+      additionalProperties: false
+      properties:
+        columns:
+          type: array
+          items:
+            $ref: '#/components/schemas/Column'
+          minItems: 1
+          maxItems: 64
+        rows:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/Cell'
+            minItems: 1
+            maxItems: 64
+          minItems: 0
+          maxItems: 50000
+        row_count:
+          type: integer
+          minimum: 0
+          maximum: 50000
+        truncated:
+          type: boolean
+        cut_reason:
+          type: string
+          enum:
+          - none
+          - rows
+          - bytes
+        scope:
+          type: string
+          enum:
+          - accessible_to_current_user
+      required:
+      - columns
+      - rows
+      - row_count
+      - truncated
+      - cut_reason
+      - scope
+      allOf:
+      - if:
+          properties:
+            truncated:
+              const: false
+        then:
+          properties:
+            cut_reason:
+              const: none
+        else:
+          properties:
+            cut_reason:
+              enum:
+              - rows
+              - bytes
+            row_count:
+              minimum: 1
+            rows:
+              minItems: 1
+    ReportOptionsResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+        call_id:
+          $ref: '#/components/schemas/CallId'
+        data:
+          $ref: '#/components/schemas/ReportOptions'
+      required:
+      - ok
+      - call_id
+      - data
+
+    SnapshotResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+        call_id:
+          $ref: '#/components/schemas/CallId'
+        data:
+          $ref: '#/components/schemas/Snapshot'
+      required:
+      - ok
+      - call_id
+      - data
+
+    CancelReadResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          const: true
+          type: boolean
+        call_id:
+          $ref: '#/components/schemas/CallId'
+        data:
+          $ref: '#/components/schemas/CancelRead'
       required:
       - ok
       - call_id

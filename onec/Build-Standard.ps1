@@ -27,7 +27,10 @@ function Invoke-OneCDesignerStep([string]$Step, [string[]]$Arguments) {
     $parts = $Arguments + @('/Out', $log)
     $quoted = foreach ($part in $parts) {
         if ($part.Contains('"')) { throw 'Недопустимая кавычка в аргументе.' }
-        if ($part -match '\s') { '"' + $part + '"' } else { $part }
+        # CREATEINFOBASE parses the File value itself, including its quotes.
+        if ($part -eq "File=$ib;") { 'File="' + $ib + '";' }
+        elseif ($part -match '\s') { '"' + $part + '"' }
+        else { $part }
     }
     $process = Start-Process -FilePath $exe.FullName -ArgumentList $quoted -PassThru -WindowStyle Hidden
     if (-not $process.WaitForExit(300000)) {

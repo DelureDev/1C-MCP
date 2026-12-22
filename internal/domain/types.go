@@ -3,7 +3,11 @@ package domain
 import (
 	"crypto/rand"
 	"fmt"
+	"time"
 )
+
+// InfoTimeout allows IIS to open a cold file infobase before a tool runs.
+const InfoTimeout = 15 * time.Second
 
 // IDs are correlation values. Neither a profile nor a call ID authorizes access.
 func CallID() string {
@@ -26,12 +30,19 @@ type Binding struct {
 }
 
 type Limits struct {
-	Rows       int `json:"max_rows"`
-	Columns    int `json:"max_columns"`
-	Bytes      int `json:"max_response_bytes"`
-	QueryChars int `json:"max_query_chars"`
-	Parameters int `json:"max_parameters"`
-	PageSize   int `json:"max_page_size"`
+	SnapshotRows        int  `json:"max_snapshot_rows,omitempty"`
+	SnapshotBytes       int  `json:"max_snapshot_bytes,omitempty"`
+	SnapshotTimeout     int  `json:"snapshot_timeout_seconds,omitempty"`
+	Sources             *int `json:"max_sources,omitempty"`
+	Joins               *int `json:"max_joins,omitempty"`
+	SubqueryDepth       *int `json:"max_subquery_depth,omitempty"`
+	QueryTimeoutSeconds *int `json:"query_timeout_seconds,omitempty"`
+	Rows                int  `json:"max_rows"`
+	Columns             int  `json:"max_columns"`
+	Bytes               int  `json:"max_response_bytes"`
+	QueryChars          int  `json:"max_query_chars"`
+	Parameters          int  `json:"max_parameters"`
+	PageSize            int  `json:"max_page_size"`
 }
 
 type Extension struct {
@@ -53,6 +64,7 @@ type Database struct {
 }
 
 type Info struct {
+	SnapshotEngine string `json:"snapshot_engine,omitempty"`
 	Database
 	Instance   string   `json:"instance_id"`
 	User       string   `json:"user_id"`
@@ -77,6 +89,8 @@ func (f *Fault) Error() string { return f.Code + ": " + f.Message }
 
 // Only these fixed diagnostics cross the MCP boundary. Never relay an HTTP body.
 var (
+	WriteUnknown     = &Fault{"WRITE_UNKNOWN", "Результат записи неизвестен. Проверьте get_change_status с прежним request_id. Не повторяйте запись автоматически."}
+	WriteConflict    = &Fault{"WRITE_CONFLICT", "Изменились версия, состояние объекта или контекст. Проверьте также, не использован ли request_id с другими данными."}
 	Invalid          = &Fault{"INVALID_REQUEST", "Проверьте параметры инструмента."}
 	Unavailable      = &Fault{"BASE_UNAVAILABLE", "База недоступна в этом профиле."}
 	Changed          = &Fault{"CONTEXT_CHANGED", "Изменился экземпляр базы или пользователь. Проверьте привязку."}

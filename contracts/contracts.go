@@ -18,7 +18,7 @@ var Tools []byte
 //go:embed onec-http-v1.openapi.yaml
 var spec []byte
 
-// Compile only the closed subset needed for read-only operations. References
+// Compile only the closed subset used by the HTTPS client. References
 // stay local to the embedded document, even in a client with an empty cwd.
 var schemas = sync.OnceValues(func() (map[string]*jsonschema.Resolved, error) {
 	var api struct {
@@ -30,10 +30,12 @@ var schemas = sync.OnceValues(func() (map[string]*jsonschema.Resolved, error) {
 		return nil, err
 	}
 	defs := map[string]any{}
-	for _, name := range []string{"InfoResponse", "Info", "CallId", "InstanceId", "UserId", "SchemaRevision", "Limits",
+	for _, name := range []string{"WriteRejection", "WriteFields", "WriteRequest", "WriteResponse", "InfoResponse", "Info", "CallId", "InstanceId", "UserId", "SchemaRevision", "Limits",
 		"SearchRequest", "SearchResponse", "Search", "MetadataItem", "DescribeRequest", "DescriptionResponse", "Description",
 		"Member", "TypeInfo", "RelationsRequest", "RelationsResponse", "Relations", "ReportRequest", "ReportResponse", "Report",
-		"QueryRequest", "ValidationResponse", "ResultResponse", "Validation", "Result", "Column", "Issue", "Parameter", "ParameterValue", "Cell", "TextValue", "NumberValue", "DateValue", "BooleanValue", "ReferenceValue", "EmptyReference", "NullValue", "UndefinedValue"} {
+		"ReportOptionsRequest", "ReportOptionsResponse", "RunReportRequest", "SnapshotRequest", "SnapshotResponse", "CancelReadRequest", "CancelReadResponse",
+		"Snapshot", "SnapshotResult", "ReportOptions", "ReportPeriod", "ReportPath", "CancelRead",
+		"TotalsRequest", "QueryRequest", "ValidationResponse", "ResultResponse", "Validation", "Result", "Column", "Issue", "Parameter", "ParameterValue", "Cell", "TextValue", "NumberValue", "DateValue", "BooleanValue", "ReferenceValue", "EmptyReference", "NullValue", "UndefinedValue"} {
 		v, ok := api.Components.Schemas[name]
 		if !ok {
 			return nil, fmt.Errorf("missing schema %s", name)
@@ -41,7 +43,9 @@ var schemas = sync.OnceValues(func() (map[string]*jsonschema.Resolved, error) {
 		defs[name] = v
 	}
 	result := map[string]*jsonschema.Resolved{}
-	for _, name := range []string{"InfoResponse", "SearchRequest", "SearchResponse", "DescribeRequest", "DescriptionResponse", "RelationsRequest", "RelationsResponse", "ReportRequest", "ReportResponse", "QueryRequest", "ValidationResponse", "ResultResponse"} {
+	for _, name := range []string{"WriteRequest", "WriteResponse", "InfoResponse", "SearchRequest", "SearchResponse", "DescribeRequest", "DescriptionResponse", "RelationsRequest", "RelationsResponse", "ReportRequest", "ReportResponse",
+		"ReportOptionsRequest", "ReportOptionsResponse", "RunReportRequest", "SnapshotRequest", "SnapshotResponse", "CancelReadRequest", "CancelReadResponse",
+		"TotalsRequest", "QueryRequest", "ValidationResponse", "ResultResponse"} {
 		raw, err := json.Marshal(map[string]any{"$defs": defs, "$ref": "#/$defs/" + name})
 		if err != nil {
 			return nil, err

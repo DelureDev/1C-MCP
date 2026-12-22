@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"onec-mcp/internal/domain"
 	"onec-mcp/internal/profile"
@@ -19,6 +21,56 @@ type stub struct {
 func (s *stub) Info(context.Context, string, string) (domain.Info, *domain.Fault) {
 	s.calls++
 	return s.current, s.fault
+}
+
+type startupReader struct {
+	stub
+	startup, infoBudget, readBudget time.Duration
+	reads                           int
+}
+
+func (r *startupReader) Info(ctx context.Context, base, id string) (domain.Info, *domain.Fault) {
+	deadline, _ := ctx.Deadline()
+	r.infoBudget = time.Until(deadline)
+	time.Sleep(r.startup)
+	info, fault := r.stub.Info(ctx, base, id)
+	if ctx.Err() != nil {
+		return domain.Info{}, domain.Timeout
+	}
+	return info, fault
+}
+
+func (r *startupReader) Read(ctx context.Context, _, _ string, _ domain.Info, _ domain.Route, _ map[string]any) (map[string]any, *domain.Fault) {
+	r.reads++
+	deadline, _ := ctx.Deadline()
+	r.readBudget = time.Until(deadline)
+	return map[string]any{}, nil
+}
+
+func TestColdInfoDoesNotConsumeOperationBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, _ := profile.New(profile.Analyst)
+		b := p.Bases[0]
+		info := domain.Info{Database: domain.Database{API: "1.0"}, User: b.User, Instance: b.Instance, Operations: []string{domain.Describe.Operation}}
+		for _, tc := range []struct {
+			caller, startup, info, read time.Duration
+		}{
+			{60, 11, 15, 10}, // Opening a cold infobase can outlast the operation budget.
+			{6, 4, 6, 2},     // Both stages respect the original caller's deadline.
+			{2, 4, 2, 0},     // A cancelled check must not start a read or a retry.
+		} {
+			r := &startupReader{stub: stub{current: info}, startup: tc.startup * time.Second}
+			service := New(p, r)
+			service.live = true
+			ctx, cancel := context.WithTimeout(t.Context(), tc.caller*time.Second)
+			result := service.Invoke(ctx, DescribeObject, map[string]any{"base_id": b.ID, "object": "Справочник.Товар", "limit": 1, "cursor": ""})
+			cancel()
+			if r.calls != 1 || r.infoBudget != tc.info*time.Second || r.readBudget != tc.read*time.Second ||
+				(tc.read > 0 && (!result.OK || r.reads != 1)) || (tc.read == 0 && (result.Error != domain.Timeout || r.reads != 0)) {
+				t.Fatalf("case %+v: info %v (%d), read %v (%d), error %v", tc, r.infoBudget, r.calls, r.readBudget, r.reads, result.Error)
+			}
+		}
+	})
 }
 
 func TestRouting(t *testing.T) {
@@ -100,3 +152,86 @@ func TestNoPermissionCache(t *testing.T) {
 		t.Fatal(before, after)
 	}
 }
+
+type templateReader struct {
+	body  map[string]any
+	route domain.Route
+}
+
+func (r *templateReader) Read(_ context.Context, _, _ string, _ domain.Info, route domain.Route, body map[string]any) (map[string]any, *domain.Fault) {
+	r.body = body
+	r.route = route
+	return body, nil
+}
+func TestTablePartRequiresExtensionAndGrant(t *testing.T) {
+	for version, supported := range map[string]bool{
+		"0.3.0-demo": true, "0.3.0-local": false, "0.4.0-pilot": false, "0.5.0-pilot": true,
+		"0.5.0-local": true, "0.10.0-pilot": true, "1.0.0": true, "": false,
+	} {
+		i := domain.Info{Database: domain.Database{CFE: version}}
+		if enabled(TablePart, i, "") {
+			t.Fatal("enabled without grant", version)
+		}
+		i.Operations = []string{domain.Execute.Operation}
+		if enabled(TablePart, i, "") != supported || !enabled(ObjectData, i, "") {
+			t.Fatal("wrong extension capability", version)
+		}
+	}
+}
+
+func TestTablePartTemplate(t *testing.T) {
+	r := &templateReader{}
+	args := map[string]any{"reference": map[string]any{"type": "reference", "object": "Документ.NAME", "id": "11111111-1111-4111-8111-111111111111"}, "section": "SECTION", "fields": []string{"Номенклатура", "Цена"}, "after_line": 7, "max_rows": 2}
+	_, fault := readTemplate(t.Context(), r, "id", TablePart, "base", domain.Info{}, args)
+	expected := "ВЫБРАТЬ РАЗРЕШЕННЫЕ Т.НомерСтроки, Т.Номенклатура, Т.Цена ИЗ Документ.NAME.SECTION КАК Т ГДЕ Т.Ссылка = &Ссылка И Т.НомерСтроки > &После УПОРЯДОЧИТЬ ПО Т.НомерСтроки"
+	if fault != nil || r.route != domain.Execute || r.body["query"] != expected {
+		t.Fatal(fault, r.body)
+	}
+	raw, _ := json.Marshal(r.body["parameters"])
+	if !strings.Contains(string(raw), `"type":"number","value":"7"`) {
+		t.Fatal(string(raw))
+	}
+	args["fields"] = []string{"номерстроки", "Номенклатура", "Цена"}
+	if _, f := readTemplate(t.Context(), r, "id", TablePart, "base", domain.Info{}, args); f != nil || r.body["query"] != expected {
+		t.Fatal(f, r.body)
+	}
+	for _, fields := range [][]string{{"Цена", "цена"}, {"НомерСтроки", "номерстроки"}, {"Цена.Путь"}} {
+		args["fields"] = fields
+		if _, f := readTemplate(t.Context(), r, "id", TablePart, "base", domain.Info{}, args); f == nil {
+			t.Fatal(fields)
+		}
+	}
+}
+
+func TestConfiguredQueryBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, _ := profile.New(profile.Analyst)
+		b := p.Bases[0]
+		seconds := 60
+		for _, tool := range []string{Validate, Execute, DescribeObject} {
+			for _, caller := range []time.Duration{90, 3} {
+				info := domain.Info{Database: domain.Database{API: "1.0"}, User: b.User, Instance: b.Instance, Operations: []string{domain.Validate.Operation, domain.Execute.Operation, domain.Describe.Operation}, Limits: domain.Limits{QueryTimeoutSeconds: &seconds}}
+				r := &startupReader{stub: stub{current: info}}
+				service := New(p, r)
+				service.live = true
+				ctx, cancel := context.WithTimeout(t.Context(), caller*time.Second)
+				args := map[string]any{"base_id": b.ID, "query": "SELECT ALLOWED A FROM B", "parameters": []any{}, "max_rows": 1}
+				if tool == DescribeObject {
+					args = map[string]any{"base_id": b.ID, "object": "X.Y", "limit": 1, "cursor": ""}
+				}
+				result := service.Invoke(ctx, tool, args)
+				cancel()
+				want := 60 * time.Second
+				if tool == DescribeObject {
+					want = 10 * time.Second
+				}
+				want = min(want, caller*time.Second)
+				if !result.OK || r.readBudget != want {
+					t.Fatalf("%s: budget %v want %v fault %v", tool, r.readBudget, want, result.Error)
+				}
+			}
+		}
+	})
+}
+
+func (r *startupReader) QueriesEnabled() bool { return true }

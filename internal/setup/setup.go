@@ -101,7 +101,7 @@ func Create(ctx context.Context, out io.Writer, persona, dir, exe string) error 
 		}
 	}
 	fmt.Fprintf(out, "\nПрофиль сохранён в %s\nНастройки для приложения с AgentPort в %s\n", path, host)
-	return WriteClients(out, exe, path, filepath.Join(dir, "clients"), false, false)
+	return WriteClients(out, exe, path, filepath.Join(dir, "clients"), false, false, false)
 }
 
 func Wizard(ctx context.Context, in io.Reader, out io.Writer, exe string) error {

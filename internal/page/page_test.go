@@ -37,3 +37,30 @@ func TestCursorContext(t *testing.T) {
 		t.Fatal("expired token accepted")
 	}
 }
+
+func TestWindowUsesActualEmittedSize(t *testing.T) {
+	store := new(Store)
+	scope := Scope{Operation: "source"}
+	p := domain.Page{Limit: 10}
+	start, end, next, fault := Window(store, scope, p, 7, func(i int) bool { return i < 2 })
+	if fault != nil || start != 0 || end != 2 || next == "" {
+		t.Fatal(start, end, fault)
+	}
+	p.Cursor = next
+	if n, f := store.Offset(scope, p); f != nil || n != 2 {
+		t.Fatal(n, f)
+	}
+	if _, _, _, f := Window(store, scope, p, 7, func(int) bool { return false }); f != domain.TooLarge {
+		t.Fatal(f)
+	}
+	start, end, next, fault = Window(store, scope, p, 7, nil)
+	if fault != nil || start != 2 || end != 7 || next != "" {
+		t.Fatal(start, end, fault)
+	}
+	if _, _, _, f := Window(store, scope, p, 2, nil); f != domain.Changed {
+		t.Fatal(f)
+	}
+	if _, _, _, f := Window(store, scope, p, -1, nil); f != domain.Invalid {
+		t.Fatal(f)
+	}
+}

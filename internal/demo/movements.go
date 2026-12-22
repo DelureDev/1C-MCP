@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/csv"
 	"fmt"
+	"math/big"
 	"strconv"
 	"strings"
 
@@ -45,6 +46,24 @@ func tables(objects []object) map[string]query.Table {
 			}
 		}
 		result[name] = query.Table{Fields: fields}
+		if o.item.Kind == "Документ" || o.item.Kind == "Справочник" {
+			for _, section := range o.members {
+				if section.Kind != "table_part" || section.Access != "read" {
+					continue
+				}
+				tf := map[string]string{"Ссылка": "reference", "НомерСтроки": "number"}
+				for _, m := range o.members {
+					prefix := section.Path + "."
+					if m.Kind == "table_field" && m.Access == "read" && len(m.Type.Types) == 1 && strings.HasPrefix(m.Path, prefix) {
+						direct := strings.TrimPrefix(m.Path, prefix)
+						if !strings.Contains(direct, ".") {
+							tf[direct] = m.Type.Types[0]
+						}
+					}
+				}
+				result[name+"."+section.Path] = query.Table{Fields: tf}
+			}
+		}
 	}
 	return result
 }
@@ -146,6 +165,29 @@ func visibleRows(instance, login, source string) []record {
 			}
 		}
 		row["Регистратор"] = ref(base, docName, key)
+		if source == docName+".Товары" {
+			// Two synthetic lines share the fixture quantity without changing totals.
+			half, ok := new(big.Rat).SetString(qty)
+			if !ok {
+				panic("invalid embedded demo quantity")
+			}
+			// returns.bsl applies the minus sign when posting, not in the document.
+			if docName == acceptance {
+				half.Abs(half)
+			}
+			half.Quo(half, big.NewRat(2, 1))
+			value := cell("number", half.FloatString(3))
+			for line := 1; line <= 2; line++ {
+				entry := record{"Ссылка": row["Регистратор"], "НомерСтроки": cell("number", strconv.Itoa(line))}
+				if base == "demo_ut" {
+					entry["Номенклатура"], entry["Упаковок"] = ref(base, sku, product), value
+					entry["Коэффициент"] = cell("number", "1")
+				} else {
+					entry["Позиция"], entry["Количество"], entry["Исправлено"] = ref(base, sku, product), value, value
+				}
+				rows = append(rows, entry)
+			}
+		}
 		add(sku, product, item)
 		add(docName, key, doc)
 		add(reg, key, row)

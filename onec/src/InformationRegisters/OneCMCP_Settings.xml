@@ -74,6 +74,36 @@
 					<FullTextSearch>DontUse</FullTextSearch>
 				</Properties>
 			</Resource>
+			<Resource uuid="308a4aae-a47d-4714-8530-693e6424ccf2">
+				<Properties>
+					<Name>ПределыЧтения</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Пределы запросов (имя=значение через запятую)</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>512</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Resource>
+			<Resource uuid="a49c9bac-6379-455a-9c97-a725be057c2c">
+				<Properties>
+					<Name>РазрешенныеОтчеты</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Отчёты СКД (Отчет.Имя через запятую)</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>1024</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Resource>
 			<Dimension uuid="e5177fc5-cdd6-4a5e-9e48-ee9dccfd3b0b">
 				<Properties>
 					<Name>КлючНастройки</Name>

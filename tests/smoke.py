@@ -29,7 +29,7 @@ def exercise(exe, temp):
     subprocess.run([exe, "doctor", "--config", cfg], check=True, timeout=15)
     snippets = profile / "clients"
     agent = read(snippets / "agentport.json")
-    require(len(agent["permissions"]) == 21 and set(agent["permissions"].values()) == {"ask"}, "Unexpected policy")
+    require(len(agent["permissions"]) == 22 and set(agent["permissions"].values()) == {"ask"}, "Unexpected policy")
     server = agent["mcpServers"]["onec"]
     require(server == {"command": str(exe), "args": ["serve", "--stdio", "--config", str(cfg)]}, "Wrong paths")
     for name in ("claude-desktop.json", "cursor.json"):
@@ -68,6 +68,27 @@ def exercise(exe, temp):
         require({"onec." + t["name"] for t in rpc("tools/list", {})["tools"]} == set(agent["permissions"]),
                 "Catalog drift")
         require({b["base_id"] for b in call("list_bases", {})["bases"]} == {"demo_ut", "demo_bp"}, "Wrong bases")
+        # Developer demo uses a synthetic module. Never need a local 1C dump.
+        page = dict(base_id="demo_ut", cursor="", limit=10)
+        hit, = call("search_code", dict(page, text="ОтразитьВозврат"))["items"]
+        procedure = call("get_procedure", dict(page, module_id=hit["module_id"], procedure="ОтразитьВозврат"))
+        fragment = call("get_module", dict(base_id="demo_ut", module_id=hit["module_id"],
+                                           start_line=hit["line"], line_count=4))
+        require(len(procedure["items"]) == 4 and procedure["items"] == fragment["items"]
+                and procedure["items"][0] == hit and not procedure["next_cursor"]
+                and fragment["items"][2]["line"] == 4
+                and "-Строка.Упаковок * Строка.Коэффициент" in fragment["items"][2]["text"],
+                "Synthetic source navigation mismatch")
+        for base, document, item in [("demo_ut", "Документ.РасходнаяНакладная", "Номенклатура"),
+                                     ("demo_bp", "Документ.ПередачаПокупателю", "Позиция")]:
+            sample = call("get_sample_data", dict(base_id=base, object=document, fields=["Ссылка"], max_rows=1))
+            owner = sample["rows"][0][0]
+            args = dict(base_id=base, reference=owner, section="Товары", fields=["Ссылка", item], max_rows=1)
+            for after in (0, 1):
+                page = call("get_table_part", dict(args, after_line=after))
+                line, ref, product = page["rows"][0]
+                require(line["value"] == str(after+1) and ref == owner and product["type"] == "reference"
+                        and page["truncated"] == (after == 0), "Wrong table part page")
         examples = read(ROOT / "internal/mcp/testdata/1v-queries.json")
         for args in examples:
             require(call("validate_query", args)["valid"], "Demo query rejected")
@@ -77,7 +98,7 @@ def exercise(exe, temp):
             require(first == expected and result["row_count"] == 5 and not result["truncated"], "Wrong demo ranking")
         child.stdin.close()
         require(child.wait(timeout=10) == 0, "Process failed to stop")
-    print("PASS archive startup, four client snippets, MCP handshake, 21 tools, rankings in both demo bases")
+    print("PASS archive startup, four client snippets, MCP handshake, 22 tools, BSL, rows and rankings in both demos")
 
 
 def check(folder):
@@ -92,6 +113,10 @@ def check(folder):
             (set() if metadata["demo_only"] else {"onec/OneCMCP.cfe"}), "Unexpected extension")
     require({"LICENSE", "THIRD_PARTY_NOTICES.txt", "bin/1c-mcp.exe"} <= set(files), "Incomplete bundle")
     require(("DEMO.md" if metadata["demo_only"] else "START.md") in files, "Missing quick start")
+    if not metadata["demo_only"]:
+        require({"README.md", "RELEASE_NOTES.md", "docs/tools.md", "docs/sources.md", "docs/write.md",
+                 "docs/reports.md", "contracts/mcp-tools-v1.json", "contracts/onec-http-v1.openapi.yaml"}
+                <= set(files), "Incomplete release documentation")
     exe = folder / "bin/1c-mcp.exe"
     require(subprocess.check_output([exe, "version"], text=True).strip() == VERSION, "Wrong release version")
     with tempfile.TemporaryDirectory(prefix="1C MCP тест ") as scratch:

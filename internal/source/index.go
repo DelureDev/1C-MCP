@@ -1,5 +1,5 @@
-// Package source indexes a trusted, explicitly granted synthetic module in
-// memory. It does not expose a filesystem, arbitrary repository or BSL runtime.
+// Package source indexes explicitly authorized Designer dumps and a separate
+// synthetic example in memory. MCP callers never choose paths or execute BSL.
 package source
 
 import (

@@ -24,26 +24,68 @@ type Store struct {
 }
 
 func Slice[T any](s *Store, scope Scope, p domain.Page, items []T) ([]T, string, *domain.Fault) {
-	if p.Limit < 1 || p.Limit > 50 {
-		return nil, "", domain.Invalid
+	start, end, token, fault := Window(s, scope, p, len(items), nil)
+	if fault != nil {
+		return nil, "", fault
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	start := 0
-	if p.Cursor != "" {
-		pos, ok := s.points[p.Cursor]
-		if !ok || pos.scope != scope || pos.offset >= len(items) {
-			return nil, "", domain.Changed
-		}
-		start = pos.offset
-	}
-	end := min(start+p.Limit, len(items))
 	batch := items[start:end]
 	if batch == nil {
 		batch = []T{}
 	}
-	if end == len(items) {
-		return batch, "", nil
+	return batch, token, nil
+}
+
+// Offset lets a streaming consumer retain only the requested page. Window
+// repeats the check so eviction during a long scan fails closed.
+func (s *Store) Offset(scope Scope, p domain.Page) (int, *domain.Fault) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.offset(scope, p)
+}
+
+func (s *Store) offset(scope Scope, p domain.Page) (int, *domain.Fault) {
+	if p.Limit < 1 || p.Limit > 50 {
+		return 0, domain.Invalid
+	}
+	if p.Cursor == "" {
+		return 0, nil
+	}
+	pos, ok := s.points[p.Cursor]
+	if !ok || pos.scope != scope {
+		return 0, domain.Changed
+	}
+	return pos.offset, nil
+}
+
+// Window advances only past complete emitted items. A caller may use a byte
+// budget in addition to the item limit. The callback must not re-enter Store.
+func Window(s *Store, scope Scope, p domain.Page, count int, emit func(int) bool) (int, int, string, *domain.Fault) {
+	if count < 0 {
+		return 0, 0, "", domain.Invalid
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	start, fault := s.offset(scope, p)
+	if fault != nil {
+		return 0, 0, "", fault
+	}
+	if p.Cursor != "" && start >= count {
+		return 0, 0, "", domain.Changed
+	}
+	end := start + min(p.Limit, count-start)
+	if emit != nil {
+		for i := start; i < end; i++ {
+			if !emit(i) {
+				if i == start {
+					return 0, 0, "", domain.TooLarge
+				}
+				end = i
+				break
+			}
+		}
+	}
+	if end == count {
+		return start, end, "", nil
 	}
 	if s.points == nil {
 		s.points = make(map[string]position)
@@ -55,5 +97,5 @@ func Slice[T any](s *Store, scope Scope, p domain.Page, items []T) ([]T, string,
 	token := domain.CallID()
 	s.order = append(s.order, token)
 	s.points[token] = position{scope, end}
-	return batch, token, nil
+	return start, end, token, nil
 }

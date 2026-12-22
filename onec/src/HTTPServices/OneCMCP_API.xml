@@ -143,6 +143,25 @@
 					</Method>
 				</ChildObjects>
 			</URLTemplate>
+			<URLTemplate uuid="b02ddbe0-0640-4018-8cf7-126e2608b7b6">
+				<Properties>
+					<Name>Write</Name>
+					<Synonym/>
+					<Comment/>
+					<Template>/v1/write</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="52df66f7-ef80-44e8-a8e2-9e9167e6adac">
+						<Properties>
+							<Name>POST</Name>
+							<Synonym/>
+							<Comment/>
+							<HTTPMethod>POST</HTTPMethod>
+							<Handler>ВыполнитьИзменение</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
 		</ChildObjects>
 	</HTTPService>
 </MetaDataObject>

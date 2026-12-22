@@ -19,6 +19,7 @@ import (
 	"onec-mcp/internal/mcp"
 	"onec-mcp/internal/profile"
 	"onec-mcp/internal/setup"
+	"onec-mcp/internal/source"
 )
 
 const usage = `1C MCP · локальный сервер для 1С
@@ -26,8 +27,10 @@ const usage = `1C MCP · локальный сервер для 1С
   1c-mcp setup --demo analyst|accountant [--dir каталог]
   1c-mcp connect --base идентификатор --label название --url https://сервер/публикация --instance UUID --dir абсолютный-каталог
   1c-mcp doctor --config абсолютный-путь-к-profile.json
-  1c-mcp clients --config абсолютный-путь-к-profile.json --dir каталог [--allow-queries]
-  1c-mcp serve --stdio --config абсолютный-путь-к-profile.json [--allow-queries]
+  1c-mcp inspect-sources --dump каталог [--object Вид.Имя]
+  1c-mcp index-sources --config профиль --base идентификатор --dump каталог --out разрешение.json --object Вид.Имя [--common Имя] [--include-text]
+  1c-mcp clients --config абсолютный-путь-к-profile.json --dir каталог [--allow-queries] [--allow-analysis [--export-dir каталог]] [--allow-writes] [--sources разрешение.json]
+  1c-mcp serve --stdio --config абсолютный-путь-к-profile.json [--allow-queries] [--allow-analysis [--export-dir каталог]] [--allow-writes] [--sources разрешение.json]
   1c-mcp version`
 
 func main() {
@@ -50,6 +53,16 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	bad := errors.New(usage)
+	var sources []string
+	repeat := func(name string, values *[]string) {
+		flags.Func(name, "", func(value string) error {
+			if value == "" {
+				return bad
+			}
+			*values = append(*values, value)
+			return nil
+		})
+	}
 	switch args[0] {
 	case "help", "--help", "-h":
 		fmt.Fprintln(out, usage)
@@ -64,10 +77,44 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 			return bad
 		}
 		return setup.Create(ctx, out, *persona, *dir, exe)
+	case "inspect-sources":
+		root := flags.String("dump", "", "")
+		object := flags.String("object", "", "")
+		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *root == "" {
+			return bad
+		}
+		return source.Inspect(ctx, *root, *object, out)
+	case "index-sources":
+		config := flags.String("config", "", "")
+		var sel source.Selection
+		flags.StringVar(&sel.Base, "base", "", "")
+		flags.StringVar(&sel.Root, "dump", "", "")
+		flags.StringVar(&sel.Out, "out", "", "")
+		flags.BoolVar(&sel.IncludeText, "include-text", false, "")
+		repeat("object", &sel.Objects)
+		repeat("common", &sel.Common)
+		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *config == "" || len(sel.Objects) == 0 {
+			return bad
+		}
+		p, err := profile.Load(*config)
+		if err != nil {
+			return err
+		}
+		if p.Format != profile.LiveFormat {
+			return bad
+		}
+		transport := live.Transport()
+		defer transport.CloseIdleConnections()
+		reader := &live.Reader{Profile: p, Store: live.NativeStore{}, Transport: transport}
+		return source.Prepare(ctx, reader, sel, out)
 	case "clients":
+		repeat("sources", &sources)
 		config := flags.String("config", "", "")
 		dir := flags.String("dir", "", "")
 		queries := flags.Bool("allow-queries", false, "")
+		writes := flags.Bool("allow-writes", false, "")
+		reads := flags.Bool("allow-analysis", false, "")
+		exportDir := flags.String("export-dir", "", "")
 		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *config == "" || *dir == "" {
 			return bad
 		}
@@ -75,7 +122,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		if err != nil {
 			return err
 		}
-		return setup.WriteClients(out, exe, *config, *dir, p.Format == profile.LiveFormat, *queries)
+		return setup.WriteConfiguredClients(out, exe, *config, *dir, p.Format == profile.LiveFormat, *queries, *writes, *reads, *exportDir, sources...)
 	case "connect":
 		base := flags.String("base", "", "")
 		label := flags.String("label", "", "")
@@ -92,9 +139,14 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return nil
 	case "serve", "doctor":
 		config := flags.String("config", "", "")
-		var stdio, capture, queries, allowQueries bool
+		var stdio, capture, queries, allowQueries, allowWrites, allowAnalysis bool
+		var exportDir string
 		if args[0] == "serve" {
+			repeat("sources", &sources)
 			flags.BoolVar(&stdio, "stdio", false, "")
+			flags.BoolVar(&allowAnalysis, "allow-analysis", false, "")
+			flags.StringVar(&exportDir, "export-dir", "", "")
+			flags.BoolVar(&allowWrites, "allow-writes", false, "")
 			flags.BoolVar(&allowQueries, "allow-queries", false, "")
 			flags.BoolVar(&queries, "capture-demo-queries", false, "")
 			flags.BoolVar(&capture, "capture-demo-results", false, "")
@@ -106,7 +158,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		if err != nil {
 			return err
 		}
-		if allowQueries && p.Format != profile.LiveFormat {
+		if (allowQueries || allowWrites || allowAnalysis || len(sources) > 0) && p.Format != profile.LiveFormat || (exportDir != "" && !allowAnalysis) {
 			return bad
 		}
 		if p.Format == profile.LiveFormat {
@@ -115,8 +167,15 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 			}
 			transport := live.Transport()
 			defer transport.CloseIdleConnections()
-			reader := &live.Reader{Profile: p, Store: live.NativeStore{}, Transport: transport, AllowQueries: allowQueries}
+			reader := &live.Reader{Profile: p, Store: live.NativeStore{}, Transport: transport, AllowQueries: allowQueries, AllowAnalysis: allowAnalysis, AllowWrites: allowWrites}
 			service := app.New(p, reader)
+			defer service.Close()
+			service.EnableSources(sources)
+			if exportDir != "" {
+				if err := service.EnableExport(exportDir); err != nil {
+					return err
+				}
+			}
 			if args[0] == "doctor" {
 				failed := false
 				for _, b := range p.LiveBases {

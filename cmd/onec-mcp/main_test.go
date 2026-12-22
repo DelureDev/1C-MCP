@@ -59,3 +59,54 @@ func TestNoImplicitLiveMode(t *testing.T) {
 		}
 	}
 }
+
+func TestSourcesRequireExplicitLiveSelection(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "demo")
+	setupOut := bytes.Buffer{}
+	if err := run(t.Context(), []string{"setup", "--demo", "analyst", "--dir", dir}, nil, &setupOut); err != nil {
+		t.Fatal(err)
+	}
+	demo := filepath.Join(dir, "profile.json")
+	target := filepath.Join(root, "clients")
+	out := filepath.Join(root, "source.local.json")
+	for _, args := range [][]string{
+		{"inspect-sources", "--dump", "relative/path"},
+		{"inspect-sources", "--dump", root, "--include-text"},
+		{"index-sources", "--config", demo, "--base", "demo_ut", "--dump", root, "--out", out, "--object", "Документ.Пример"},
+		{"index-sources", "--config", demo, "--base", "demo_ut", "--dump", root, "--out", out, "--common", "Модуль"},
+		{"clients", "--config", demo, "--dir", target, "--sources", out},
+		{"clients", "--config", demo, "--dir", target, "--sources", ""},
+		{"serve", "--stdio", "--config", demo, "--sources", out},
+		{"serve", "--stdio", "--config", demo, "--include-text"},
+	} {
+		var buf bytes.Buffer
+		if err := run(t.Context(), args, nil, &buf); err == nil || buf.Len() != 0 {
+			t.Fatal(args, buf.String())
+		}
+	}
+	for _, p := range []string{target, out} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatal("unexpected output", p, err)
+		}
+	}
+}
+
+func TestInspectSourcesWithoutProfile(t *testing.T) {
+	root := t.TempDir()
+	for path, data := range map[string]string{
+		"Configuration.xml":  `<MetaDataObject><Configuration uuid="root"><Properties><Name>Демо</Name><Version>1</Version></Properties></Configuration></MetaDataObject>`,
+		"ConfigDumpInfo.xml": `<ConfigDumpInfo format="Hierarchical"><ConfigVersions><Metadata name="Configuration.Демо" id="root" configVersion="2"/></ConfigVersions></ConfigDumpInfo>`,
+		"probe.bsl":          "Процедура НеВыводить()\nКонецПроцедуры",
+	} {
+		if err := os.WriteFile(filepath.Join(root, path), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	err := run(t.Context(), []string{"inspect-sources", "--dump", root}, nil, &out)
+	var data map[string]any
+	if err != nil || json.Unmarshal(out.Bytes(), &data) != nil || data["procedures"] != float64(1) || strings.Contains(out.String(), "НеВыводить") || strings.Contains(out.String(), root) {
+		t.Fatal(err, out.String())
+	}
+}

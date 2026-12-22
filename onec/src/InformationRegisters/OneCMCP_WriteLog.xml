@@ -1,0 +1,181 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<MetaDataObject xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" version="2.17">
+	<InformationRegister uuid="6192cc0b-6a61-4584-8971-abe334d987f7">
+		<InternalInfo>
+			<xr:GeneratedType name="InformationRegisterRecord.OneCMCP_WriteLog" category="Record">
+				<xr:TypeId>baad6ee5-e1a9-4ca9-81bd-084feaf9e6be</xr:TypeId>
+				<xr:ValueId>1c04d5c2-582b-4aa3-ac7d-d7a3690ebef6</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterManager.OneCMCP_WriteLog" category="Manager">
+				<xr:TypeId>60dc70d6-68cc-4688-a587-b1cf3758ae41</xr:TypeId>
+				<xr:ValueId>d80c4326-f3fb-48b4-b27b-035aaf58b4d4</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterSelection.OneCMCP_WriteLog" category="Selection">
+				<xr:TypeId>d8a66f90-d028-4c3d-9db4-89d878cf9937</xr:TypeId>
+				<xr:ValueId>d1007c25-e655-44e4-a66a-94f6a0cf87e0</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterList.OneCMCP_WriteLog" category="List">
+				<xr:TypeId>98443136-9b4c-471e-a26b-29e61f6626e0</xr:TypeId>
+				<xr:ValueId>ef6069f5-930f-43df-950e-a6427b71bb76</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterRecordSet.OneCMCP_WriteLog" category="RecordSet">
+				<xr:TypeId>62310615-a780-4b42-9470-157613250092</xr:TypeId>
+				<xr:ValueId>5020c4e6-8bf1-4c5c-9807-db8c78942819</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterRecordKey.OneCMCP_WriteLog" category="RecordKey">
+				<xr:TypeId>b568a846-cad2-42b9-892f-f7441ce1bba5</xr:TypeId>
+				<xr:ValueId>3e62376e-f57f-4b41-b1df-7ae2a50b040f</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterRecordManager.OneCMCP_WriteLog" category="RecordManager">
+				<xr:TypeId>58c72ee9-6310-4863-ac61-cdee76804a85</xr:TypeId>
+				<xr:ValueId>d3ad8bc4-5df1-4e19-bf36-4fbf747df7c6</xr:ValueId>
+			</xr:GeneratedType>
+		</InternalInfo>
+		<Properties>
+			<Name>OneCMCP_WriteLog</Name>
+			<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>1C MCP · выполненные изменения</v8:content></v8:item></Synonym>
+			<UseStandardCommands>true</UseStandardCommands>
+			<EditType>InDialog</EditType>
+			<InformationRegisterPeriodicity>Nonperiodical</InformationRegisterPeriodicity>
+			<WriteMode>Independent</WriteMode>
+			<DataLockControlMode>Managed</DataLockControlMode>
+			<FullTextSearch>DontUse</FullTextSearch>
+		</Properties>
+		<ChildObjects>
+			<Resource uuid="2be15870-0423-4bae-8c0d-9e3389b9c963">
+				<Properties>
+					<Name>Источник</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Объект метаданных</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>140</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Resource>
+			<Resource uuid="5c699998-72b0-44ab-b56e-6f662739329c">
+				<Properties>
+					<Name>Действие</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Действие</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>16</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Resource>
+			<Resource uuid="26954bf8-cb2f-488b-a8b6-6f629b0960bf">
+				<Properties>
+					<Name>ХешЗапроса</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>SHA-256 запроса</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>64</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Resource>
+			<Resource uuid="def7a22e-d82f-422e-a8f9-d0f065d2e95c">
+				<Properties>
+					<Name>ИдентификаторОбъекта</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>UUID объекта</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>36</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Resource>
+			<Resource uuid="32e8082d-da9c-48cb-804c-b21ad351bd9c">
+				<Properties>
+					<Name>ВерсияОбъекта</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Версия объекта</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>64</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Resource>
+			<Resource uuid="4f51a6b9-0009-4e12-bd06-9adc2a7a6c5a">
+				<Properties>
+					<Name>ВремяОперации</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Время UTC</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>19</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Resource>
+			<Dimension uuid="f3e69cee-ae2c-4040-b079-4dd626c9d50c">
+				<Properties>
+					<Name>Пользователь</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>UUID пользователя ИБ</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>36</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Master>false</Master>
+					<MainFilter>true</MainFilter>
+					<DenyIncompleteValues>true</DenyIncompleteValues>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Dimension>
+			<Dimension uuid="0668116f-d069-4043-829c-8a853e72cd69">
+				<Properties>
+					<Name>КлючЗапроса</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>UUID запроса</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>36</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Master>false</Master>
+					<MainFilter>true</MainFilter>
+					<DenyIncompleteValues>true</DenyIncompleteValues>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Dimension>
+		</ChildObjects>
+	</InformationRegister>
+</MetaDataObject>

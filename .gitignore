@@ -8,6 +8,10 @@ __pycache__/
 *.log
 *.out
 *.local.json
+*.sources.json
+ConfigDumpInfo.xml
+/dump/
+/source-dump/
 /demo-profile*/
 
 # User profiles, private builds and infobases

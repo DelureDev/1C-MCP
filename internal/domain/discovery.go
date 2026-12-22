@@ -11,6 +11,7 @@ var (
 	Relations         = Route{"/metadata/relations", "metadata.relations", "RelationsRequest", "RelationsResponse"}
 	Report            = Route{"/reports/schema", "reports.schema", "ReportRequest", "ReportResponse"}
 	Validate          = Route{"/query/validate", "query.validate", "QueryRequest", "ValidationResponse"}
+	Totals            = Route{"/query/execute", "query.execute", "TotalsRequest", "ResultResponse"}
 	Execute           = Route{"/query/execute", "query.execute", "QueryRequest", "ResultResponse"}
 	SourceUnavailable = &Fault{"SOURCE_UNAVAILABLE", "Нет доступных исходников этой ревизии."}
 )

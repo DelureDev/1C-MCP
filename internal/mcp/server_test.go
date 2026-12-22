@@ -53,7 +53,7 @@ func TestIndependentClientValidationAndSize(t *testing.T) {
 	}
 	defer cs.Close()
 	tools, err := cs.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 21 {
+	if err != nil || len(tools.Tools) != 22 {
 		t.Fatal(tools, err)
 	}
 	for _, tool := range tools.Tools {
@@ -115,5 +115,47 @@ func TestBoundResultAfterTextEscaping(t *testing.T) {
 	n := len(d["rows"].([]any))
 	if n < 1 || n >= len(rows) || d["row_count"] != float64(n) || d["cut_reason"] != "bytes" || d["truncated"] != true {
 		t.Fatal(n)
+	}
+}
+
+func TestLargestPrefixOfWideSelection(t *testing.T) {
+	rows := make([]any, 1000)
+	for i := range rows {
+		rows[i] = []any{i, strings.Repeat("ж", 800+i%200)}
+	}
+	data := map[string]any{"rows": rows, "row_count": len(rows), "cut_reason": "none", "truncated": false}
+	result := app.Result{CallID: domain.CallID(), Base: "demo_ut", OK: true, Data: data}
+	got, err := encode(result, app.Execute, nil, time.Now())
+	if err != nil || got.IsError {
+		t.Fatal(err)
+	}
+	size := func(n int) int {
+		data["rows"], data["row_count"] = rows[:n], n
+		inner, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(&sdk.CallToolResult{
+			StructuredContent: result,
+			Content:           []sdk.Content{&sdk.TextContent{Text: string(inner)}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(raw)
+	}
+	prefix := data["rows"].([]any)
+	n := len(prefix)
+	if n < 1 || n >= len(rows) || data["row_count"] != n || data["cut_reason"] != "bytes" || data["truncated"] != true {
+		t.Fatal(n)
+	}
+	for i, row := range prefix {
+		if row.([]any)[0] != i {
+			t.Fatal("prefix order", i)
+		}
+	}
+	inner, _ := json.Marshal(result)
+	if string(inner) != got.Content[0].(*sdk.TextContent).Text || size(n) > maxResultBytes || size(n+1) <= maxResultBytes {
+		t.Fatal("incorrect prefix", n)
 	}
 }

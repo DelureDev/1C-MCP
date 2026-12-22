@@ -1,0 +1,120 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<MetaDataObject xmlns="http://v8.1c.ru/8.3/MDClasses" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" version="2.17">
+	<InformationRegister uuid="66376fc0-0e56-4164-afd5-dac2610e4d6b">
+		<InternalInfo>
+			<xr:GeneratedType name="InformationRegisterRecord.OneCMCP_WriteRules" category="Record">
+				<xr:TypeId>ddc59e73-0c06-4802-bb34-78d3b8505b1b</xr:TypeId>
+				<xr:ValueId>1a9e57ad-f36f-4772-879c-eb84462e6696</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterManager.OneCMCP_WriteRules" category="Manager">
+				<xr:TypeId>41240aba-5a92-45ab-ace6-91c6c3e54885</xr:TypeId>
+				<xr:ValueId>8a79b7d4-bd07-473a-84f0-8c46dc51424a</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterSelection.OneCMCP_WriteRules" category="Selection">
+				<xr:TypeId>7e1cbdae-e57c-4fc8-910b-fdcc9beac909</xr:TypeId>
+				<xr:ValueId>d0003a10-9b99-4291-8e95-d6f6ee70ebc6</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterList.OneCMCP_WriteRules" category="List">
+				<xr:TypeId>fbcfccde-bebf-45e8-a7f6-039b48029829</xr:TypeId>
+				<xr:ValueId>3e8b0bf2-a44c-41cd-9f20-c928e0e238ca</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterRecordSet.OneCMCP_WriteRules" category="RecordSet">
+				<xr:TypeId>2e0506f0-97df-47d6-88f2-afc016f6515e</xr:TypeId>
+				<xr:ValueId>6a095f28-5aa7-4ffe-ad49-4189f0e48043</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterRecordKey.OneCMCP_WriteRules" category="RecordKey">
+				<xr:TypeId>b2f23c3d-f010-4971-9414-54f4b23b29ea</xr:TypeId>
+				<xr:ValueId>73832936-9868-45da-ab25-1857d4bedd00</xr:ValueId>
+			</xr:GeneratedType>
+			<xr:GeneratedType name="InformationRegisterRecordManager.OneCMCP_WriteRules" category="RecordManager">
+				<xr:TypeId>3633c3b6-5a9d-470c-a06d-77726cbd0f25</xr:TypeId>
+				<xr:ValueId>e2ff4e55-d6b6-4a35-b06f-e77e37af0d37</xr:ValueId>
+			</xr:GeneratedType>
+		</InternalInfo>
+		<Properties>
+			<Name>OneCMCP_WriteRules</Name>
+			<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>1C MCP · правила записи</v8:content></v8:item></Synonym>
+			<UseStandardCommands>true</UseStandardCommands>
+			<EditType>InDialog</EditType>
+			<InformationRegisterPeriodicity>Nonperiodical</InformationRegisterPeriodicity>
+			<WriteMode>Independent</WriteMode>
+			<DataLockControlMode>Managed</DataLockControlMode>
+			<FullTextSearch>DontUse</FullTextSearch>
+		</Properties>
+		<ChildObjects>
+			<Resource uuid="1a54e579-278a-439e-b26e-e285adc2f5ad">
+				<Properties>
+					<Name>Поля</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Разрешённые поля через запятую</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>DontCheck</FillChecking>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Resource>
+			<Dimension uuid="388696e6-eef4-43c6-b907-7a7496d322ea">
+				<Properties>
+					<Name>Пользователь</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>UUID пользователя ИБ</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>36</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Master>false</Master>
+					<MainFilter>true</MainFilter>
+					<DenyIncompleteValues>true</DenyIncompleteValues>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Dimension>
+			<Dimension uuid="c2cd01b6-8324-403a-9800-e09f76ecde2a">
+				<Properties>
+					<Name>Источник</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Объект метаданных</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>140</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Master>false</Master>
+					<MainFilter>true</MainFilter>
+					<DenyIncompleteValues>true</DenyIncompleteValues>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Dimension>
+			<Dimension uuid="857f5923-1de9-402f-b8f0-b7ed7ef7b260">
+				<Properties>
+					<Name>Действие</Name>
+					<Synonym><v8:item><v8:lang>ru</v8:lang><v8:content>Действие</v8:content></v8:item></Synonym>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>16</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+					<FillChecking>ShowError</FillChecking>
+					<Master>false</Master>
+					<MainFilter>true</MainFilter>
+					<DenyIncompleteValues>true</DenyIncompleteValues>
+					<Indexing>DontIndex</Indexing>
+					<FullTextSearch>DontUse</FullTextSearch>
+				</Properties>
+			</Dimension>
+		</ChildObjects>
+	</InformationRegister>
+</MetaDataObject>

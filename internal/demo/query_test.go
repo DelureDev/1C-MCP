@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -137,6 +138,18 @@ func TestPhysicalColumnsAndLimits(t *testing.T) {
 		for login := range f.users {
 			s := testService(t, login)
 			for name, table := range tables(catalog(f.instance, login)) {
+				if strings.Count(name, ".") == 2 {
+					rows := visibleRows(f.instance, login, name)
+					direct := []string{}
+					for field := range table.Fields {
+						direct = append(direct, field)
+					}
+					d := invoke(t, s, app.TablePart, map[string]any{"base_id": base, "reference": rows[0]["Ссылка"], "section": "Товары", "fields": direct, "after_line": 0, "max_rows": f.rows})
+					if d["row_count"] == float64(0) || d["truncated"] != false {
+						t.Fatal(name, d)
+					}
+					continue
+				}
 				fields := []string{}
 				for field := range table.Fields {
 					fields = append(fields, fmt.Sprintf("Р.%s КАК Поле%d", field, len(fields)))
@@ -179,4 +192,92 @@ func TestAccountantRankingWithNoExplicitFilter(t *testing.T) {
 		return
 	}
 	t.Fatal("missing model query")
+}
+
+func TestReturnLinesReconcileWithPostedQuantity(t *testing.T) {
+	s := testService(t, profile.Analyst)
+	docs := visibleRows(fixtures["demo_ut"].instance, "analyst", acceptance)
+	if len(docs) == 0 {
+		t.Fatal("expected returns")
+	}
+	for _, doc := range docs {
+		lines := invoke(t, s, app.TablePart, map[string]any{
+			"base_id": "demo_ut", "reference": doc["Ссылка"], "section": "Товары",
+			"fields": []string{"Упаковок", "Коэффициент"}, "after_line": 0, "max_rows": 10,
+		})
+		mov := invoke(t, s, app.Movements, map[string]any{
+			"base_id": "demo_ut", "document": doc["Ссылка"], "register": deliveries,
+			"fields": []string{"КоличествоВБазовыхЕдиницах"}, "max_rows": 10,
+		})
+		number := func(cell any) float64 {
+			n, err := strconv.ParseFloat(cell.(map[string]any)["value"].(string), 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		var qty float64
+		for _, raw := range lines["rows"].([]any) {
+			row := raw.([]any)
+			qty -= number(row[1]) * number(row[2])
+		}
+		if qty >= 0 || qty != number(mov["rows"].([]any)[0].([]any)[0]) {
+			t.Fatal(lines, mov)
+		}
+	}
+}
+
+func TestTablePartKeysetAndPolicy(t *testing.T) {
+	analyst := testService(t, profile.Analyst)
+	accountant := testService(t, profile.Accountant)
+	for _, base := range []string{"demo_ut", "demo_bp"} {
+		f := fixtures[base]
+		source := dispatch
+		field := "Номенклатура"
+		if base == "demo_bp" {
+			source = sale
+			field = "Позиция"
+		}
+		docs := visibleRows(f.instance, "analyst", source)
+		reference := docs[0]["Ссылка"]
+		args := map[string]any{"base_id": base, "reference": reference, "section": "Товары", "fields": []string{field}, "after_line": 0, "max_rows": 1}
+		first := invoke(t, analyst, app.TablePart, args)
+		if first["truncated"] != true || first["row_count"] != float64(1) {
+			t.Fatal(first)
+		}
+		rows := first["rows"].([]any)
+		row := rows[0].([]any)
+		if row[0].(map[string]any)["value"] != "1" {
+			t.Fatal(first)
+		}
+		args["after_line"] = 1
+		second := invoke(t, analyst, app.TablePart, args)
+		if second["truncated"] != false || second["row_count"] != float64(1) || second["rows"].([]any)[0].([]any)[0].(map[string]any)["value"] != "2" {
+			t.Fatal(second)
+		}
+		args["after_line"] = 2
+		if end := invoke(t, analyst, app.TablePart, args); end["row_count"] != float64(0) {
+			t.Fatal(end)
+		}
+		text := "ВЫБРАТЬ РАЗРЕШЕННЫЕ Т.НомерСтроки, Т." + field + " ИЗ " + source + ".Товары КАК Т ГДЕ Т.Ссылка = &Ссылка И Т.НомерСтроки > &После УПОРЯДОЧИТЬ ПО Т.НомерСтроки"
+		params := []query.Parameter{{Name: "Ссылка", Value: reference}, {Name: "После", Value: cell("number", "0")}}
+		invoke(t, analyst, app.Execute, selection(base, text, 1, params...))
+		for _, bad := range []string{strings.Replace(text, "Т.Ссылка = &Ссылка И ", "", 1), strings.Replace(text, " > &После", " >= &После", 1), strings.Replace(text, "Т."+field, "Т."+field+".Наименование", 1), strings.Replace(text, " И Т.НомерСтроки > &После", " ИЛИ Т.НомерСтроки > &После", 1)} {
+			if result := analyst.Invoke(t.Context(), app.Execute, selection(base, bad, 1, params...)); result.OK {
+				t.Fatal(bad)
+			}
+		}
+		if base == "demo_bp" {
+			for _, doc := range docs {
+				if doc["Организация.Наименование"].Value != "Юг" {
+					continue
+				}
+				args["reference"] = doc["Ссылка"]
+				args["after_line"] = 0
+				if hidden := invoke(t, accountant, app.TablePart, args); hidden["row_count"] != float64(0) {
+					t.Fatal(hidden)
+				}
+			}
+		}
+	}
 }

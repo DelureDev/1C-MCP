@@ -39,7 +39,7 @@ func TestSchemaAndCorrelation(t *testing.T) {
 		{`"api_version":"1.0"`, `"api_version":"2.0"`, domain.Version},
 		{`"extensions_complete":false,`, "", domain.BadReply},
 		{`"configuration":`, `"untrusted":"secret","configuration":`, domain.BadReply},
-		{`"max_rows":10`, `"max_rows":501`, domain.BadReply},
+		{`"max_rows":10`, `"max_rows":1001`, domain.BadReply},
 		{`"operations":[]`, `"operations":["unknown"]`, domain.BadReply},
 		{`"scope":"accessible_to_current_user"`, `"scope":"all"`, domain.BadReply},
 		{`"user_id":`, `"login":`, domain.BadReply},
@@ -138,5 +138,65 @@ func TestDeadlineAndTLS(t *testing.T) {
 	defer cancel()
 	if _, err := c.Info(ctx, domain.CallID()); err != domain.Timeout {
 		t.Fatal(err)
+	}
+}
+
+type timeoutProbe struct {
+	remaining []time.Duration
+}
+
+func (p *timeoutProbe) RoundTrip(req *http.Request) (*http.Response, error) {
+	deadline, _ := req.Context().Deadline()
+	p.remaining = append(p.remaining, time.Until(deadline))
+	return nil, context.DeadlineExceeded
+}
+
+func TestOnlyInfoHasStartupGrace(t *testing.T) {
+	probe := &timeoutProbe{}
+	c, err := New("https://demo.invalid", "person", "secret", probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range []struct {
+		path   string
+		body   []byte
+		budget time.Duration
+		fault  *domain.Fault
+	}{
+		{"/info", nil, 15 * time.Second, domain.Timeout},
+		{domain.Execute.Path, []byte("{}"), 5 * time.Second, domain.ExecutionUnknown},
+		{domain.Validate.Path, []byte("{}"), 5 * time.Second, domain.Timeout},
+		{"/write", []byte("{}"), 5 * time.Second, domain.Timeout},
+	} {
+		_, f := c.exchange(t.Context(), domain.CallID(), tc.path, domain.Context{}, tc.body)
+		if f != tc.fault || len(probe.remaining) != i+1 {
+			t.Fatalf("%s: wrong fault or retry: %v %v", tc.path, f, probe.remaining)
+		}
+		if d := probe.remaining[i]; d > tc.budget || d < tc.budget-time.Second {
+			t.Errorf("%s: deadline %v, want %v", tc.path, d, tc.budget)
+		}
+	}
+}
+
+func TestAdvancedInfoLimits(t *testing.T) {
+	id := domain.CallID()
+	packet := sample(id)
+	zero := 0
+	sources := 20
+	seconds := 60
+	packet.Data.Limits = domain.Limits{Rows: 1000, Columns: 64, Bytes: 2097152, QueryChars: 65536, Parameters: 128, PageSize: 50, Sources: &sources, Joins: &zero, SubqueryDepth: &zero, QueryTimeoutSeconds: &seconds}
+	raw, _ := json.Marshal(packet)
+	if _, fault := decode(raw, id); fault != nil {
+		t.Fatal(fault)
+	}
+	for _, patch := range []struct{ from, to string }{
+		{`"max_rows":1000`, `"max_rows":1001`}, {`"max_response_bytes":2097152`, `"max_response_bytes":2097153`},
+		{`"max_query_chars":65536`, `"max_query_chars":65537`}, {`"max_parameters":128`, `"max_parameters":129`},
+		{`"max_sources":20`, `"max_sources":21`}, {`"max_joins":0`, `"max_joins":16`}, {`"max_subquery_depth":0`, `"max_subquery_depth":6`},
+		{`"query_timeout_seconds":60`, `"query_timeout_seconds":0`},
+	} {
+		if _, fault := decode([]byte(strings.Replace(string(raw), patch.from, patch.to, 1)), id); fault != domain.BadReply {
+			t.Fatal(patch, fault)
+		}
 	}
 }

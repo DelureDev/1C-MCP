@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +34,9 @@ func parseQuery(req queryRequest, info domain.Info, login string) (*query.Plan, 
 		}
 	}
 	p, issue := query.Compile(req.Text, req.Parameters, schema)
+	if issue == nil && strings.Count(p.Source, ".") == 2 && !tableQuery(req, p) {
+		return nil, &query.Issue{Code: "READ_POLICY", Message: "Табличная часть доступна только по ссылке и номеру строки."}
+	}
 	if issue == nil && len(p.Names) > info.Limits.Columns {
 		return nil, &query.Issue{Code: "LIMIT", Message: "Превышено число колонок."}
 	}
@@ -137,4 +141,41 @@ func resultBytes(id string, info domain.Info, p *query.Plan, rows [][]query.Valu
 		return nil
 	}
 	return b
+}
+
+// tableQuery confines raw table-part access to the same bound keyset template.
+func tableQuery(req queryRequest, p *query.Plan) bool {
+	if len(req.Parameters) != 2 || len(p.Names) < 1 || len(p.Names) > 32 || !strings.EqualFold(p.Names[0], "НомерСтроки") {
+		return false
+	}
+	parent := p.Source[:strings.LastIndex(p.Source, ".")]
+	parts := strings.Split(parent, ".")
+	if parts[0] != "Документ" && parts[0] != "Справочник" {
+		return false
+	}
+	haveRef, haveAfter := false, false
+	for _, param := range req.Parameters {
+		switch param.Name {
+		case "Ссылка":
+			haveRef = param.Value.Type == "reference" && param.Value.Object == parent
+		case "После":
+			s, ok := param.Value.Value.(string)
+			n, err := strconv.ParseInt(s, 10, 32)
+			haveAfter = ok && err == nil && n >= 0 && strconv.FormatInt(n, 10) == s && param.Value.Type == "number"
+		default:
+			return false
+		}
+	}
+	if !haveRef || !haveAfter {
+		return false
+	}
+	projections := make([]string, len(p.Names))
+	for i, name := range p.Names {
+		if strings.Contains(name, ".") {
+			return false
+		}
+		projections[i] = "Т." + name
+	}
+	expected := "ВЫБРАТЬ РАЗРЕШЕННЫЕ " + strings.Join(projections, ", ") + " ИЗ " + p.Source + " КАК Т ГДЕ Т.Ссылка = &Ссылка И Т.НомерСтроки > &После УПОРЯДОЧИТЬ ПО Т.НомерСтроки"
+	return strings.EqualFold(strings.Join(strings.Fields(req.Text), " "), expected)
 }

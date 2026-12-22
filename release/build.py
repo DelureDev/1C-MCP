@@ -15,9 +15,11 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / "VERSION").read_text(encoding="ascii").strip()
 NAME = f"1c-mcp-v{VERSION}"
 STANDARD = "OneCMCP.cfe"
-DOCS = ("START.md", "LICENSE", "CHANGELOG.md", "SECURITY.md", "docs/clients.md", "docs/1c.md",
-        "docs/queries.md", "onec/iis/default.vrd.template", "onec/New-LocalStand.ps1",
-        "onec/Connect-LocalStand.ps1", "VERSION")
+DOCS = ("START.md", "README.md", "RELEASE_NOTES.md", "LICENSE", "CHANGELOG.md", "SECURITY.md", "VERSION",
+        "docs/clients.md", "docs/1c.md", "docs/build.md", "docs/example.md", "docs/queries.md",
+        "docs/reports.md", "docs/sources.md", "docs/tools.md", "docs/write.md",
+        "contracts/mcp-tools-v1.json", "contracts/onec-http-v1.openapi.yaml",
+        "onec/iis/default.vrd.template", "onec/New-LocalStand.ps1", "onec/Connect-LocalStand.ps1")
 ENV = dict(os.environ, CGO_ENABLED="0", GOOS="windows", GOARCH="amd64", GOENV="off",
            GOWORK="off", GOFLAGS="", GOTOOLCHAIN="local", GOAMD64="v1")
 for key in list(ENV):
@@ -49,14 +51,27 @@ def snapshot(target):
         path = PurePosixPath(value)
         require(value and value == path.as_posix() and not path.is_absolute()
                 and not (set(path.parts) & {"..", ".git", "dist", "bin", "audit", "evidence"})
-                and not re.search(r"[:\\]|(?:^|/)(?:profile|stand)\.json$|\.(?:exe|cfe|1cd|dt|key|pfx|log|env)$",
+                and not re.search(r"[:\\]|(?:^|/)(?:profile|stand)\.json$|\.(?:exe|cfe|cf|epf|bin|1cd|dt|key|pfx|log|env|local\.json)$",
                                   value, re.I), f"Invalid public path: {value}")
+        if path.suffix.casefold() == ".xml":
+            require(value.startswith("onec/src/") and path.name.casefold() != "configdumpinfo.xml",
+                    f"Unexpected configuration file: {value}")
+        if path.suffix.casefold() == ".bsl":
+            require(value in {"internal/demo/returns.bsl", "onec/src/CommonModules/OneCMCP_Server/Ext/Module.bsl",
+                              "onec/src/HTTPServices/OneCMCP_API/Ext/Module.bsl"}, f"Unexpected BSL: {value}")
         src = ROOT / path
         require(src.is_file() and src.resolve() == src, f"Missing file or link: {value}")
+        if path.suffix.casefold() == ".json":
+            payload = json.loads(src.read_text(encoding="utf-8-sig"))
+            require(not isinstance(payload, dict) or payload.get("format") != "onec-sources/v1",
+                    f"Local source grant: {value}")
         dst = target / path
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
     check_links(target)
+    check_catalog(target)
+    for doc in ("README.md", "START.md", "RELEASE_NOTES.md", "CHANGELOG.md"):
+        require(f"v{VERSION}" in (target / doc).read_text(encoding="utf-8"), f"Wrong release in {doc}")
     for doc in ("README.md", "START.md", "DEMO.md", "RELEASE_NOTES.md"):
         text = (target / doc).read_text(encoding="utf-8")
         require(r"`bin\1c-mcp.exe`" in text, f"Missing Windows launch path in {doc}")
@@ -65,13 +80,29 @@ def snapshot(target):
         require(f"`{asset}`" in notes, f"Missing asset in release notes: {asset}")
 
 
+def check_catalog(target):
+    catalog = json.loads((target / "contracts/mcp-tools-v1.json").read_text(encoding="utf-8"))
+    tools = [t["name"] for t in catalog["tools"]]
+    guide = (target / "docs/tools.md").read_text(encoding="utf-8")
+    documented = re.findall(r"^\| `([a-z][a-z0-9_]*)` \|", guide, re.M)
+    require(len(tools) == len(set(tools)) and sorted(documented) == sorted(tools),
+            "The public tool guide must document every MCP tool exactly once")
+    require(f"Все {len(tools)} инструментов" in guide, "Stale tool count")
+
+
 def check_links(target):
     for md in target.rglob("*.md"):
         for link in re.findall(r"\]\(([^)]+)\)", md.read_text(encoding="utf-8")):
-            if link.startswith(("https://", "#")):
+            if link.startswith("https://"):
                 continue
-            resolved = (md.parent / link.split("#")[0]).resolve()
-            require(resolved.is_relative_to(target) and resolved.exists(), f"Broken relative link in {md.name}: {link}")
+            path, _, fragment = link.partition("#")
+            resolved = (md.parent / path).resolve() if path else md
+            require(resolved.is_relative_to(target) and resolved.is_file(), f"Broken relative link in {md.name}: {link}")
+            if fragment:
+                # The public docs use plain headings with unique fragment names.
+                headers = re.findall(r"^#{1,6} (.+)$", resolved.read_text(encoding="utf-8"), re.M)
+                slugs = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headers}
+                require(fragment in slugs, f"Broken heading in {md.name}: {link}")
 
 
 def notices(source, output):
