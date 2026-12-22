@@ -5,18 +5,43 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
 // A head names a sealed image plus the exact selection re-exported from it.
 // Publication is an atomic pointer change, never an in-place database edit.
 type head struct {
-	Workspace string
-	Request   string
-	Parent    string
-	Tree      string
-	Image     string
-	Revision  string
+	Workspace    string
+	Request      string
+	Parent       string
+	Tree         string
+	Image        string
+	Revision     string
+	Baseline     string `json:",omitempty"`
+	Staged       bool   `json:",omitempty"`
+	Extension    string `json:",omitempty"`
+	ExtensionSHA string `json:",omitempty"`
+	SupportSHA   string `json:",omitempty"`
+	Protected    bool   `json:",omitempty"`
+	Tracked      bool   `json:",omitempty"`
+	Aligned      bool   `json:",omitempty"`
+}
+
+var supportChanged = &fault{Code: "SUPPORT_CHANGED", Message: "При обратной выгрузке изменились сведения о поддержке. Новая ревизия не принята."}
+
+// Track the opaque descriptor when exported. Its presence does not imply
+// that supplier locks or licensing terms permit any particular change.
+func supportHash(ctx context.Context, dir string) (string, *fault) {
+	path := filepath.Join(dir, "Ext", "ParentConfigurations.bin")
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return "", nil
+	}
+	digest, err := fileDigest(ctx, path)
+	if err != nil {
+		return "", incomplete
+	}
+	return digest, nil
 }
 
 func (e *Engine) revision(h head) string {
@@ -39,9 +64,17 @@ func (e *Engine) snapshot(in Input) (head, tree, *fault) {
 	if h.Revision != in.Revision || e.revision(h) != in.Revision {
 		return head{}, nil, stale
 	}
+	if e.c.needsParity() && !h.Staged && !h.Aligned {
+		return head{}, nil, incomplete
+	}
 	t, f := readExport(e.c, filepath.Join(e.workDir(h.Request), "src"))
 	if f != nil || h.Tree != treeDigest(t) {
 		return head{}, nil, stale
+	}
+	if h.Tracked {
+		if digest, f := supportHash(context.Background(), filepath.Join(e.workDir(h.Request), "src")); f != nil || digest != h.SupportSHA {
+			return head{}, nil, stale
+		}
 	}
 	return h, t, nil
 }
@@ -51,22 +84,9 @@ func (e *Engine) clone(ctx context.Context, j *record, h head) (*driver, *fault)
 		return nil, f
 	}
 	root := e.workDir(j.Request)
-	if j.Operation != "dev_check" {
-		entries, err := os.ReadDir(filepath.Dir(root))
-		if err != nil {
-			return nil, incomplete
-		}
-		kept := 0
-		for _, entry := range entries {
-			if !requestID.MatchString(entry.Name()) {
-				return nil, denied
-			}
-			if _, err := os.Lstat(image(e.workDir(entry.Name()))); !os.IsNotExist(err) {
-				kept++
-			}
-		}
-		if kept >= maxCopies {
-			return nil, quota
+	if j.Operation != "dev_check" && j.Operation != "dev_build" && j.Operation != "dev_test" {
+		if f := e.capacity(j.Operation, h); f != nil {
+			return nil, f
 		}
 	}
 	if os.Mkdir(root, 0700) != nil || !validDir(root) || os.Mkdir(filepath.Join(root, "base"), 0700) != nil {
@@ -76,7 +96,25 @@ func (e *Engine) clone(ctx context.Context, j *record, h head) (*driver, *fault)
 	if h.Request != "" {
 		from, expected = image(e.workDir(h.Request)), h.Image
 	}
+	switch j.Operation {
+	case "dev_backup":
+		if os.Mkdir(filepath.Join(root, "cold"), 0700) != nil {
+			return nil, incomplete
+		}
+		if _, err := copyImage(ctx, from, coldImage(root), expected); err != nil {
+			return nil, stale
+		}
+		from = coldImage(root)
+	case "dev_restore":
+		if !idWithPrefix(j.Restore, "backup_") || !digestKey.MatchString(j.RestoreSHA) {
+			return nil, denied
+		}
+		from, expected = coldImage(e.workDir(strings.TrimPrefix(j.Restore, "backup_"))), j.RestoreSHA
+	}
 	if _, err := copyImage(ctx, from, image(root), expected); err != nil {
+		if j.Operation == "dev_backup" {
+			discardCold(root)
+		}
 		if ctx.Err() != nil {
 			return nil, reason(ctx.Err())
 		}
@@ -109,6 +147,12 @@ func (e *Engine) native(ctx context.Context, d *driver, j *record, kind, id stri
 }
 
 func (e *Engine) publish(ctx context.Context, j *record, d *driver, parent head, want tree) *fault {
+	aligned := j.Operation != "dev_stage" && e.c.needsParity()
+	if aligned {
+		if f := e.native(ctx, d, j, "compare-db", "parity", nil); f != nil {
+			return f
+		}
+	}
 	if f := e.native(ctx, d, j, "export", "src", nil); f != nil {
 		return f
 	}
@@ -148,6 +192,45 @@ func (e *Engine) publish(ctx context.Context, j *record, d *driver, parent head,
 		}
 	}
 	h := head{Request: j.Request, Workspace: ws, Parent: parent.Revision, Tree: treeDigest(t), Image: digest}
+	support, f := supportHash(ctx, filepath.Join(d.root, "src"))
+	if f != nil {
+		return f
+	}
+	if parent.Tracked && support != parent.SupportSHA {
+		return supportChanged
+	}
+	h.Tracked, h.SupportSHA = true, support
+	h.Aligned = aligned
+	j.SupportSHA = support
+	h.Staged = j.Operation == "dev_stage"
+	h.Protected = j.Operation == "dev_apply" || h.Staged && parent.Protected
+	h.Extension, h.ExtensionSHA = parent.Extension, parent.ExtensionSHA
+	if h.Staged {
+		h.Baseline = parent.Baseline
+		if !parent.Staged {
+			h.Baseline = parent.Revision
+		}
+	}
+	if j.Operation == "dev_apply" && j.Kind == "cfe" {
+		h.Extension, h.ExtensionSHA = j.Artifact, j.ArtifactSHA
+	}
+	if j.Operation == "dev_restore" {
+		if j.Saved == nil || j.Saved.Staged || j.Saved.Image != j.RestoreSHA || j.Saved.Tree != h.Tree {
+			return incomplete
+		}
+		h.Extension, h.ExtensionSHA = j.Saved.Extension, j.Saved.ExtensionSHA
+		// Opening a file database in Designer may update service bytes. The
+		// final restored image is a second byte-for-byte copy of the tested one.
+		if !validDir(filepath.Dir(image(d.root))) || os.Remove(image(d.root)) != nil {
+			return incomplete
+		}
+		from := coldImage(e.workDir(strings.TrimPrefix(j.Restore, "backup_")))
+		verified, err := copyImage(ctx, from, image(d.root), j.RestoreSHA)
+		if err != nil {
+			return incomplete
+		}
+		h.Image = verified
+	}
 	h.Revision = e.revision(h)
 	if !e.current() {
 		return denied
@@ -161,8 +244,13 @@ func (e *Engine) publish(ctx context.Context, j *record, d *driver, parent head,
 	j.Workspace = ws
 	j.Revision = h.Revision
 	j.Parent = parent.Revision
-	if want != nil {
+	switch j.Operation {
+	case "dev_stage":
 		j.Effect = "staged"
+	case "dev_apply":
+		j.Effect = "applied"
+	case "dev_restore":
+		j.Effect = "restored"
 	}
 	return nil
 }

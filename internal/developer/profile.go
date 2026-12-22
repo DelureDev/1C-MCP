@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"onec-mcp/internal/domain"
@@ -16,16 +17,21 @@ import (
 // Options are accepted only from a local user during provisioning. The input
 // path is deliberately absent from the persistent profile and the MCP schemas.
 type Options struct {
-	Source         string
-	Dir            string
-	Target         string
-	Configuration  string
-	Version        string
-	User           string
-	Scopes         []string
-	IncludeText    bool
-	AllowEdits     bool
-	TimeoutSeconds int
+	Source              string
+	Dir                 string
+	Target              string
+	Configuration       string
+	Version             string
+	User                string
+	Scopes              []string
+	IncludeText         bool
+	AllowEdits          bool
+	AllowBuild          bool
+	AllowDatabaseUpdate bool
+	AllowExtensions     bool
+	AllowRestore        bool
+	Suites              []Suite
+	TimeoutSeconds      int
 }
 
 type Platform struct {
@@ -35,21 +41,26 @@ type Platform struct {
 }
 
 type config struct {
-	Format         string   `json:"format"`
-	ID             string   `json:"profile_id"`
-	Root           string   `json:"root"`
-	Owner          string   `json:"owner"`
-	Platform       Platform `json:"platform"`
-	Target         string   `json:"target_id"`
-	Configuration  string   `json:"configuration"`
-	Version        string   `json:"configuration_version"`
-	User           string   `json:"user"`
-	Scopes         []string `json:"scopes"`
-	IncludeText    bool     `json:"include_text"`
-	AllowEdits     bool     `json:"allow_edits"`
-	TimeoutSeconds int      `json:"timeout_seconds"`
-	SeedSHA        string   `json:"seed_sha256"`
-	fingerprint    string
+	Format              string   `json:"format"`
+	ID                  string   `json:"profile_id"`
+	Root                string   `json:"root"`
+	Owner               string   `json:"owner"`
+	Platform            Platform `json:"platform"`
+	Target              string   `json:"target_id"`
+	Configuration       string   `json:"configuration"`
+	Version             string   `json:"configuration_version"`
+	User                string   `json:"user"`
+	Scopes              []string `json:"scopes"`
+	IncludeText         bool     `json:"include_text"`
+	AllowEdits          bool     `json:"allow_edits"`
+	AllowBuild          bool     `json:"allow_build,omitempty"`
+	AllowDatabaseUpdate bool     `json:"allow_database_update,omitempty"`
+	AllowExtensions     bool     `json:"allow_extensions,omitempty"`
+	AllowRestore        bool     `json:"allow_restore,omitempty"`
+	Suites              []Suite  `json:"suites,omitempty"`
+	TimeoutSeconds      int      `json:"timeout_seconds"`
+	SeedSHA             string   `json:"seed_sha256"`
+	fingerprint         string
 }
 
 const format = "onec-developer/v1"
@@ -67,9 +78,9 @@ var (
 )
 
 func validOptions(o Options) bool {
-	if !local(o.Dir) || !local(o.Source) || !strings.EqualFold(filepath.Base(o.Source), imageName) || !targetKey.MatchString(o.Target) ||
+	if o.AllowDatabaseUpdate && !o.AllowEdits || o.AllowExtensions && !o.AllowBuild || !validSuites(o, false) || !local(o.Dir) || !local(o.Source) || !strings.EqualFold(filepath.Base(o.Source), imageName) || !targetKey.MatchString(o.Target) ||
 		!safeName(o.Configuration) || !configVersion.MatchString(o.Version) || o.User != "" && (!username.MatchString(o.User) || strings.TrimSpace(o.User) != o.User) ||
-		len(o.Scopes) == 0 || len(o.Scopes) > 32 || o.AllowEdits && !o.IncludeText || o.TimeoutSeconds < 5 || o.TimeoutSeconds > 3600 {
+		len(o.Scopes) == 0 || len(o.Scopes) > 32 || o.AllowEdits && !o.IncludeText || o.AllowBuild && !o.AllowEdits || o.TimeoutSeconds < 5 || o.TimeoutSeconds > 3600 {
 		return false
 	}
 	seen := map[string]bool{}
@@ -99,6 +110,14 @@ func createProfile(ctx context.Context, o Options, install Platform) *fault {
 	if !validOptions(o) || !validDir(filepath.Dir(o.Dir)) || !buildVersion.MatchString(install.Version) || !local(install.Exe) || !digestKey.MatchString(install.SHA) {
 		return profileInvalid
 	}
+	o.Suites = slices.Clone(o.Suites)
+	for i, s := range o.Suites {
+		digest, err := fileDigest(ctx, s.Exe)
+		if err != nil || s.SHA != "" && s.SHA != digest || strings.EqualFold(install.Exe, s.Exe) {
+			return profileInvalid
+		}
+		o.Suites[i].SHA = digest
+	}
 	owner, e := principal()
 	if e != nil || owner == "" || privateDirectory(o.Dir, owner) != nil {
 		return profileInvalid
@@ -119,7 +138,7 @@ func createProfile(ctx context.Context, o Options, install Platform) *fault {
 	}
 	c := config{Format: format, ID: domain.CallID(), Root: o.Dir, Owner: owner, Target: o.Target,
 		Platform: install, SeedSHA: hash, User: o.User, Configuration: o.Configuration, Version: o.Version, Scopes: o.Scopes,
-		IncludeText: o.IncludeText, AllowEdits: o.AllowEdits, TimeoutSeconds: o.TimeoutSeconds}
+		IncludeText: o.IncludeText, AllowEdits: o.AllowEdits, AllowBuild: o.AllowBuild, AllowDatabaseUpdate: o.AllowDatabaseUpdate, AllowExtensions: o.AllowExtensions, AllowRestore: o.AllowRestore, Suites: o.Suites, TimeoutSeconds: o.TimeoutSeconds}
 	if e := writeRecord(filepath.Join(o.Dir, "developer.json"), c); e != nil {
 		return profileInvalid
 	}
@@ -144,8 +163,8 @@ func loadProfile(path string) (config, *fault) {
 	}
 	owner, e := principal()
 	o := Options{Dir: c.Root, Source: filepath.Join(c.Root, "seed", imageName), Target: c.Target, Configuration: c.Configuration, Version: c.Version, User: c.User,
-		Scopes: c.Scopes, IncludeText: c.IncludeText, AllowEdits: c.AllowEdits, TimeoutSeconds: c.TimeoutSeconds}
-	if e != nil || owner == "" || owner != c.Owner || !validOptions(o) {
+		Scopes: c.Scopes, IncludeText: c.IncludeText, AllowEdits: c.AllowEdits, AllowBuild: c.AllowBuild, AllowDatabaseUpdate: c.AllowDatabaseUpdate, AllowExtensions: c.AllowExtensions, AllowRestore: c.AllowRestore, Suites: c.Suites, TimeoutSeconds: c.TimeoutSeconds}
+	if e != nil || owner == "" || owner != c.Owner || !validOptions(o) || !validSuites(o, true) {
 		return config{}, denied
 	}
 	for _, sub := range []string{"seed", "jobs", "work", "heads"} {

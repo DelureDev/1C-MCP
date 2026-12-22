@@ -98,6 +98,21 @@ func (e *Engine) Tools() []string {
 	if e.c.AllowEdits && e.c.IncludeText {
 		names = append(names, "dev_plan", "dev_stage")
 	}
+	if e.c.AllowBuild {
+		names = append(names, "dev_project", "dev_build")
+	}
+	if len(e.c.Suites) > 0 {
+		names = append(names, "dev_test")
+	}
+	if e.c.AllowExtensions || e.c.AllowDatabaseUpdate || e.c.AllowRestore {
+		names = append(names, "dev_backup", "dev_prepare_apply")
+	}
+	if e.c.AllowExtensions || e.c.AllowDatabaseUpdate {
+		names = append(names, "dev_apply")
+	}
+	if e.c.AllowRestore {
+		names = append(names, "dev_restore")
+	}
 	return names
 }
 
@@ -108,7 +123,7 @@ func (e *Engine) capabilities() any {
 		"modules": slices.Clone(e.c.Scopes), "include_text": e.c.IncludeText, "allow_edits": e.c.AllowEdits,
 		"checks": map[string]string{"configuration": "HandlersExistence", "modules": "ThinClient, Server, ExternalConnection"},
 		"limits": map[string]int{"jobs": maxJobs, "retained_copies": maxCopies, "edits": 12, "step_timeout_seconds": e.c.TimeoutSeconds, "plan_ttl_seconds": int(previewTTL / time.Second)},
-		"mode":   "offline_copy", "database_update": false, "runtime": false,
+		"mode":   "offline_copy", "database_update": e.c.AllowDatabaseUpdate, "extensions": e.c.AllowExtensions, "restore": e.c.AllowRestore, "runtime": len(e.c.Suites) > 0, "suites": e.publicSuites(), "allow_build": e.c.AllowBuild,
 	}
 }
 
@@ -172,10 +187,31 @@ func (e *Engine) Call(ctx context.Context, op string, in Input) (any, *domain.Fa
 		if !idWithPrefix(in.Plan, "plan_") || !digestKey.MatchString(in.PlanHash) {
 			return nil, invalid
 		}
+	case "dev_prepare_apply":
+		if !idWithPrefix(in.Backup, "backup_") || in.Kind != "configuration" && in.Kind != "cfe" && in.Kind != "restore" {
+			return nil, invalid
+		}
+	case "dev_apply", "dev_restore":
+		if !idWithPrefix(in.Prepared, "prepared_") || !digestKey.MatchString(in.ApprovalSHA) {
+			return nil, invalid
+		}
+	case "dev_test":
+		if _, ok := e.suite(in.Suite); !ok {
+			return nil, denied
+		}
+	case "dev_project":
+		if !packageType(in.Kind) || len(in.Files) == 0 || len(in.Files) > maxSourceFiles {
+			return nil, invalid
+		}
+	case "dev_build":
+		if !idWithPrefix(in.Project, "project_") || !digestKey.MatchString(in.SourceSHA) {
+			return nil, invalid
+		}
 	}
 	// Avoid sharing mutable slices with an asynchronous worker.
 	in.Edits = slices.Clone(in.Edits)
 	in.Checks = slices.Clone(in.Checks)
+	in.Files = slices.Clone(in.Files)
 	return e.submit(op, in)
 }
 

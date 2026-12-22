@@ -32,6 +32,10 @@ func fileDesigner(ctx context.Context, exe string, args []string, root string) (
 		return -1, err
 	}
 	switch {
+	case slices.Contains(args, "/CompareCfg"):
+		if err := writeNew(argAfter(args, "-ReportFile"), nativeReport(equalReport)); err != nil {
+			return -1, err
+		}
 	case slices.Contains(args, "/DumpConfigToFiles"):
 		if err := dumpFiles(argAfter(args, "/DumpConfigToFiles"), src); err != nil {
 			return -1, err

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"onec-mcp/internal/app"
@@ -28,7 +29,9 @@ const usage = `1C MCP · локальный сервер для 1С
   1c-mcp setup --demo analyst|accountant [--dir каталог]
   1c-mcp connect --base идентификатор --label название --url https://сервер/публикация --instance UUID --dir абсолютный-каталог
   1c-mcp doctor --config абсолютный-путь-к-profile.json
-  1c-mcp dev-init --target имя --source путь-к-1Cv8.1CD --dir новый-каталог --configuration имя --version версия --scope модуль [--scope модуль] [--designer путь-к-1cv8.exe] [--user имя] [--include-text [--allow-edits]] [--timeout-seconds 1800]
+  1c-mcp dev-init --target имя --source путь-к-1Cv8.1CD --dir новый-каталог --configuration имя --version версия --scope модуль [--scope модуль] [--designer путь-к-1cv8.exe] [--user имя] [--include-text [--allow-edits [--allow-build] [--allow-database-update]]] [--allow-extensions] [--allow-restore] [--suite id:kind[:context]=путь-к-доверенному.exe] [--timeout-seconds 1800]
+  1c-mcp dev-approve --config путь-к-developer.json --job job_UUID --sha256 хеш [--suite имя]
+  1c-mcp dev-export --config путь-к-developer.json --artifact artifact_UUID --sha256 хеш --out новый-файл
   1c-mcp doctor --developer --config абсолютный-путь-к-developer.json
   1c-mcp serve --stdio --developer --config абсолютный-путь-к-developer.json
   1c-mcp inspect-sources --dump каталог [--object Вид.Имя]
@@ -74,6 +77,32 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	case "version", "--version":
 		fmt.Fprintln(out, mcp.Version)
 		return nil
+	case "dev-export":
+		config := flags.String("config", "", "")
+		artifact := flags.String("artifact", "", "")
+		sha := flags.String("sha256", "", "")
+		dst := flags.String("out", "", "")
+		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *config == "" || *artifact == "" || *sha == "" || *dst == "" {
+			return bad
+		}
+		if f := developer.ExportArtifact(ctx, *config, *artifact, *sha, *dst); f != nil {
+			return f
+		}
+		fmt.Fprintln(out, *dst)
+		return nil
+	case "dev-approve":
+		config := flags.String("config", "", "")
+		job := flags.String("job", "", "")
+		sha := flags.String("sha256", "", "")
+		suite := flags.String("suite", "", "")
+		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *config == "" || *job == "" || *sha == "" {
+			return bad
+		}
+		if f := developer.Approve(ctx, *config, *job, *sha, *suite); f != nil {
+			return f
+		}
+		fmt.Fprintln(out, "Однократное разрешение сохранено для", *job, *sha)
+		return nil
 	case "dev-init":
 		var opt developer.Options
 		flags.StringVar(&opt.Target, "target", "", "")
@@ -84,6 +113,23 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		flags.StringVar(&opt.User, "user", "", "")
 		flags.BoolVar(&opt.IncludeText, "include-text", false, "")
 		flags.BoolVar(&opt.AllowEdits, "allow-edits", false, "")
+		flags.BoolVar(&opt.AllowBuild, "allow-build", false, "")
+		flags.BoolVar(&opt.AllowDatabaseUpdate, "allow-database-update", false, "")
+		flags.BoolVar(&opt.AllowExtensions, "allow-extensions", false, "")
+		flags.BoolVar(&opt.AllowRestore, "allow-restore", false, "")
+		flags.Func("suite", "", func(value string) error {
+			spec, path, ok := strings.Cut(value, "=")
+			if !ok || path == "" {
+				return bad
+			}
+			id, kind, ok := strings.Cut(spec, ":")
+			if !ok || kind == "" || id == "" {
+				return bad
+			}
+			kind, contextName, _ := strings.Cut(kind, ":")
+			opt.Suites = append(opt.Suites, developer.Suite{ID: id, Kind: kind, Context: contextName, Exe: path})
+			return nil
+		})
 		flags.IntVar(&opt.TimeoutSeconds, "timeout-seconds", 1800, "")
 		designer := flags.String("designer", "", "")
 		repeat("scope", &opt.Scopes)

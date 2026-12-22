@@ -60,6 +60,9 @@ func (e *Engine) inspect(in Input) (Page, *fault) {
 		return Page{}, f
 	}
 	p := Page{Workspace: in.Workspace, Revision: in.Revision}
+	if in.View == "metadata" {
+		return e.metadata(in, t, p)
+	}
 	if in.View == "summary" {
 		rows, _, f := summaries(e.c, t)
 		if f != nil {
@@ -114,6 +117,23 @@ func (e *Engine) result(in Input, j record) (Page, *fault) {
 	switch in.Result {
 	case "issues":
 		p.Issues = portion(&p, in, j.Issues)
+	case "tests":
+		if j.Operation != "dev_test" || j.State != "completed" {
+			return Page{}, denied
+		}
+		p.Tests = portion(&p, in, j.Measurements)
+	case "inherited_commands":
+		if !e.c.AllowBuild || !e.c.IncludeText {
+			return Page{}, denied
+		}
+		p.Commands = portion(&p, in, j.Commands)
+	case "project_file":
+		return e.projectFile(in, j, p)
+	case "files":
+		if !showFiles(e.c, j) {
+			return Page{}, denied
+		}
+		p.Files = portion(&p, in, j.Manifest)
 	case "diff":
 		// A plan is deliberately small enough for a single preview. The token
 		// is never returned separately or on a truncated preview.

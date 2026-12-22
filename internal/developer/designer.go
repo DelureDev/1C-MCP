@@ -15,18 +15,24 @@ import (
 
 type executor func(context.Context, string, []string, string) (int, error)
 type driver struct {
-	c     config
-	root  string
-	run   executor
-	delta tree
+	c           config
+	root        string
+	run         executor
+	delta       tree
+	pkg         projectTree
+	baseTree    tree
+	inherited   []InheritedCommand
+	artifactSHA string
+	authorized  bool
 }
 type Step struct {
-	Kind    string `json:"kind"`
-	Status  string `json:"status"`
-	Exit    int    `json:"exit"`
-	Result  string `json:"dump_result,omitempty"`
-	Outside int    `json:"outside_scope,omitempty"`
-	MS      int64  `json:"elapsed_ms"`
+	Kind      string `json:"kind"`
+	Status    string `json:"status"`
+	Exit      int    `json:"exit"`
+	Result    string `json:"dump_result,omitempty"`
+	Outside   int    `json:"outside_scope,omitempty"`
+	Inherited int    `json:"inherited_count,omitempty"`
+	MS        int64  `json:"elapsed_ms"`
 }
 type Issue struct {
 	Code    string `json:"code"`
@@ -68,6 +74,18 @@ func (d *driver) arguments(kind, id string, files []string) ([]string, *fault) {
 	}
 	args = append(args, "/DisableStartupDialogs", "/DisableStartupMessages", "/Lru", "/VLru_RU")
 	switch kind {
+	case "compare-db":
+		report := filepath.Join(d.root, id+".report.txt")
+		if !d.c.needsParity() {
+			return nil, denied
+		}
+		if _, err := os.Lstat(report); !os.IsNotExist(err) {
+			return nil, incomplete
+		}
+		args = append(args, "/CompareCfg", "-FirstConfigurationType", "MainConfiguration",
+			"-SecondConfigurationType", "DBConfiguration", "-ReportFile", report,
+			"-ReportType", "Brief", "-ReportFormat", "txt",
+			"-IncludeChangedObjects", "-IncludeAddedObjects", "-IncludeDeletedObjects")
 	case "export":
 		dest := filepath.Join(d.root, id)
 		list := filepath.Join(d.root, id+".txt")
@@ -111,10 +129,19 @@ func (d *driver) arguments(kind, id string, files []string) ([]string, *fault) {
 		args = append(args, "/LoadConfigFromFiles", filepath.Join(d.root, "delta"), "-files", strings.Join(paths, ","))
 	case "modules":
 		args = append(args, "/CheckModules", "-ThinClient", "-Server", "-ExternalConnection")
+	case "database-apply":
+		if !d.authorized || !d.c.AllowDatabaseUpdate {
+			return nil, denied
+		}
+		args = append(args, "/UpdateDBCfg")
 	case "configuration":
 		args = append(args, "/CheckConfig", "-HandlersExistence")
 	default:
-		return nil, denied
+		extra, fault := d.packageArgs(kind, id)
+		if fault != nil {
+			return nil, fault
+		}
+		args = append(args, extra...)
 	}
 	return args, nil
 }
@@ -171,6 +198,28 @@ func (d *driver) command(ctx context.Context, kind, id string, files []string) (
 			}
 		}
 	}
+	if kind == "external-pack" || kind == "extension-import" {
+		if len(d.pkg.Files) == 0 {
+			return step, nil, denied
+		}
+		for name, content := range d.pkg.Files {
+			if !packagePath(name) {
+				return step, nil, denied
+			}
+			file, bad := pinned(ctx, filepath.Join(d.root, "input", filepath.FromSlash(name)), sum(content))
+			if bad != nil {
+				return step, nil, bad
+			}
+			defer file.Close()
+		}
+	}
+	if kind == "external-unpack" || kind == "extension-load" {
+		file, bad := pinned(ctx, artifactFile(d.root, d.pkg.Kind), d.artifactSHA)
+		if bad != nil {
+			return step, nil, bad
+		}
+		defer file.Close()
+	}
 	args = append(args, "/Out", out, "/DumpResult", result)
 	start := time.Now()
 	rc, e := d.run(ctx, d.c.Platform.Exe, args, d.root)
@@ -203,6 +252,9 @@ func (d *driver) command(ctx context.Context, kind, id string, files []string) (
 	if kind == "modules" || kind == "configuration" {
 		return checkOutcome(d.c, step, text)
 	}
+	if strings.HasPrefix(kind, "extension-") || strings.HasPrefix(kind, "external-") || kind == "database-apply" {
+		return d.packageOutcome(step, text)
+	}
 	if rc != 0 {
 		return step, nil, platformFailure
 	}
@@ -210,6 +262,11 @@ func (d *driver) command(ctx context.Context, kind, id string, files []string) (
 	// only the UTF-8 BOM. Do not silently downgrade new warnings to success.
 	if text != "" {
 		return step, nil, incomplete
+	}
+	if kind == "compare-db" {
+		if f := checkParity(filepath.Join(d.root, id+".report.txt")); f != nil {
+			return step, nil, f
+		}
 	}
 	step.Status = "passed"
 	return step, nil, nil

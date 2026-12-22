@@ -47,6 +47,11 @@ func (e *Engine) stage(ctx context.Context, j *record, in Input, h head, before 
 	if f != nil {
 		return f
 	}
+	defer func() {
+		if j.Effect == "scratch_only" {
+			discardImage(d.root)
+		}
+	}()
 	files, f := writeDelta(d.root, e.c.Scopes, before, next)
 	if f != nil {
 		return f
@@ -69,7 +74,10 @@ func (e *Engine) execute(ctx context.Context, j *record, in Input) *fault {
 		if f != nil {
 			return f
 		}
-		return e.publish(ctx, j, d, head{}, nil)
+		if f = e.publish(ctx, j, d, head{}, nil); f != nil {
+			discardImage(d.root)
+		}
+		return f
 	}
 	if f := e.advance(j, "read"); f != nil {
 		return f
@@ -81,6 +89,18 @@ func (e *Engine) execute(ctx context.Context, j *record, in Input) *fault {
 	switch j.Operation {
 	case "dev_plan":
 		return e.plan(j, t, in.Edits)
+	case "dev_backup":
+		return e.backup(ctx, j, h, t)
+	case "dev_prepare_apply":
+		return e.prepareApply(ctx, j, in, h)
+	case "dev_apply", "dev_restore":
+		return e.apply(ctx, j, in, h, t)
+	case "dev_test":
+		return e.runSuite(ctx, j, in, h)
+	case "dev_project":
+		return e.project(j, in)
+	case "dev_build":
+		return e.build(ctx, j, in, h, t)
 	case "dev_stage":
 		return e.stage(ctx, j, in, h, t)
 	case "dev_check":

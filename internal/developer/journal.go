@@ -21,9 +21,16 @@ type record struct {
 	Edits         []Edit
 	Candidate     string
 	Preview       string
+	Saved         *head              `json:",omitempty"`
+	Measurements  []Measurement      `json:",omitempty"`
+	Commands      []InheritedCommand `json:",omitempty"`
+	Manifest      []FileInfo         `json:",omitempty"`
 	Checksum      string
 }
 
+func changesHead(op string) bool {
+	return op == "dev_stage" || op == "dev_restore" || op == "dev_apply"
+}
 func (e *Engine) jobPath(id string) string { return filepath.Join(e.c.Root, "jobs", id+".json") }
 func (e *Engine) save(j record) error {
 	if !requestID.MatchString(j.Request) {
@@ -115,14 +122,14 @@ func (e *Engine) recoverPending() *fault {
 		j.Phase = "interrupted"
 		j.Verdict = "blocked"
 		j.Error = interrupted
-		if j.Operation == "dev_stage" {
+		if changesHead(j.Operation) {
 			j.Effect = "unknown"
 		}
 		if e.save(j) != nil {
 			return incomplete
 		}
 	}
-	if j.Operation == "dev_stage" && j.State == "unknown" {
+	if changesHead(j.Operation) && j.State == "unknown" {
 		if writeRecord(filepath.Join(e.c.Root, "quarantine.json"), id) != nil {
 			return incomplete
 		}
@@ -202,13 +209,19 @@ func (e *Engine) submit(op string, in Input) (Status, *fault) {
 	if _, err = os.Lstat(e.jobPath(in.Request)); !os.IsNotExist(err) {
 		return e.replay(in.Request, digest, true)
 	}
-	if op == "dev_stage" {
+	if changesHead(op) || op == "dev_prepare_apply" {
 		if _, err = os.Lstat(filepath.Join(e.c.Root, "quarantine.json")); !os.IsNotExist(err) {
 			return Status{}, interrupted
 		}
 	}
 	jobs, err := os.ReadDir(filepath.Join(e.c.Root, "jobs"))
-	if err != nil || len(jobs) >= maxJobs {
+	// Leave enough journal entries for the safety backup, preparation
+	// and restoration of every retained workspace after an update.
+	limit := maxJobs
+	if e.c.AllowRestore && op != "dev_backup" && op != "dev_restore" && !(op == "dev_prepare_apply" && in.Kind == "restore") {
+		limit -= 3 * maxCopies
+	}
+	if err != nil || len(jobs) >= limit {
 		return Status{}, quota
 	}
 	if !e.current() {

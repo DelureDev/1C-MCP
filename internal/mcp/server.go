@@ -16,7 +16,7 @@ import (
 	"onec-mcp/internal/wire"
 )
 
-const Version = "0.3.0-dev"
+const Version = "0.4.0-dev"
 const maxResultBytes = 256 << 10
 
 func New(service *app.Service, log *auditlog.Log) (*sdk.Server, error) {

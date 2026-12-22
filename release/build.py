@@ -52,7 +52,7 @@ def snapshot(target):
         path = PurePosixPath(value)
         require(value and value == path.as_posix() and not path.is_absolute()
                 and not (set(path.parts) & {"..", ".git", "dist", "bin", "audit", "evidence"})
-                and not re.search(r"[:\\]|(?:^|/)(?:profile|stand)\.json$|\.(?:exe|cfe|cf|epf|bin|1cd|dt|key|pfx|log|env|local\.json)$",
+                and not re.search(r"[:\\]|(?:^|/)(?:profile|stand)\.json$|\.(?:exe|cfe|cf|epf|erf|bin|1cd|dt|key|pfx|log|env|local\.json)$",
                                   value, re.I), f"Invalid public path: {value}")
         if path.suffix.casefold() == ".xml":
             require(value.startswith("onec/src/") and path.name.casefold() != "configdumpinfo.xml",
@@ -93,7 +93,7 @@ def check_catalog(target):
     names = [entry["name"] for entry in dev["tools"]]
     text = (target / "docs/developer.md").read_text(encoding="utf-8")
     listed = re.findall(r"^\| `(dev_[a-z_]+)` \|", text, re.M)
-    require(len(names) == len(set(names)) == 8 and sorted(listed) == sorted(names)
+    require(len(names) == len(set(names)) == 15 and sorted(listed) == sorted(names)
             and not set(names).intersection(tools), "Incorrect or mixed developer tool guide")
 
 
