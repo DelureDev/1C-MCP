@@ -18,7 +18,7 @@ func TestLoadFormsAsAUnitAndVerifyAllFiles(t *testing.T) {
 			newTree[formFile] = files[formFile]
 			newTree[bslFile] = bytes.Replace(files[bslFile], []byte("= 2"), []byte("= 5"), 1)
 		}
-		dir := t.TempDir()
+		dir := fixtureDir(t)
 		paths, f := writeDelta(dir, []string{example}, files, newTree)
 		if f != nil || !slices.Equal(paths, []string{formFile, bslFile}) {
 			t.Fatalf("incomplete form load: %v %v", paths, f)
@@ -37,7 +37,7 @@ func TestLoadFormsAsAUnitAndVerifyAllFiles(t *testing.T) {
 		if equalTree(files, newTree) {
 			t.Fatal("missing file accepted")
 		}
-		if _, f := writeDelta(t.TempDir(), []string{example}, files, newTree); f == nil {
+		if _, f := writeDelta(fixtureDir(t), []string{example}, files, newTree); f == nil {
 			t.Fatal("allowed deleted file")
 		}
 	}
@@ -46,7 +46,7 @@ func TestDeltaCannotChangeUnlistedFiles(t *testing.T) {
 	for _, key := range []string{rootFile + ".xml", "Configuration.xml", "../external.bsl"} {
 		src, other := testExport(), testExport()
 		other[key] = []byte("wrong")
-		if _, f := writeDelta(t.TempDir(), []string{example}, src, other); f == nil {
+		if _, f := writeDelta(fixtureDir(t), []string{example}, src, other); f == nil {
 			t.Fatalf("loaded %s", key)
 		}
 	}

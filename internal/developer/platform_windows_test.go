@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -15,7 +14,7 @@ import (
 )
 
 func TestDesignerIdentity(t *testing.T) {
-	dir := t.TempDir()
+	dir := fixtureDir(t)
 	bogus := filepath.Join(dir, "1cv8.exe")
 	must(t, os.WriteFile(bogus, []byte("not an installation"), 0600))
 	if _, e := Discover(bogus); e == nil || e.Code != "PLATFORM_UNAVAILABLE" {
@@ -68,7 +67,7 @@ func TestWindowsProcessQuotesAndCleansUp(t *testing.T) {
 	t.Setenv("DEV_TEST_NOT_INHERITED", "private")
 	exe, e := os.Executable()
 	must(t, e)
-	dir := t.TempDir()
+	dir := fixtureDir(t)
 	args := []string{"-test.run=^TestProcessTreeHelper$", "--", "wide path проба"}
 	rc, e := runProcess(t.Context(), exe, args, dir)
 	if rc != 37 || e != nil {
@@ -114,14 +113,19 @@ func TestWindowsProcessQuotesAndCleansUp(t *testing.T) {
 }
 
 func TestDirectoryACLAndEnvironment(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "частная папка")
+	dir := filepath.Join(fixtureDir(t), "частная папка")
 	me, e := principal()
 	must(t, e)
 	must(t, privateDirectory(dir, me))
 	sd, e := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
 	must(t, e)
-	acl := sd.String()
-	if !strings.HasPrefix(acl, "D:P") || !strings.Contains(acl, me) || strings.Contains(acl, ";;;WD)") || strings.Contains(acl, ";;;BU)") {
-		t.Fatalf("unexpected access control: %s", acl)
+	// Windows may render a well-known account using an SDDL alias such as
+	// LA. Normalize both descriptors and check the complete protected DACL.
+	user, e := windows.GetCurrentProcessToken().GetTokenUser()
+	must(t, e)
+	want, e := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;" + user.User.Sid.String() + ")(A;OICI;FA;;;SY)")
+	must(t, e)
+	if acl := sd.String(); acl == "" || acl != want.String() {
+		t.Fatalf("unexpected access control: %s, expected %s", acl, want.String())
 	}
 }

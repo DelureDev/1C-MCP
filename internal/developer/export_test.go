@@ -28,7 +28,7 @@ func dumpFiles(dir string, files tree) error {
 }
 
 func TestExportScopeAndConfiguration(t *testing.T) {
-	dir := t.TempDir()
+	dir := fixtureDir(t)
 	c := config{Scopes: []string{example}, Configuration: "Контур", Version: "1.2.3"}
 	files := testExport()
 	files["Ext/ExternalConnectionModule.bsl"] = []byte("not shared")

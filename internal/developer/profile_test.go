@@ -15,9 +15,19 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// Windows can return an 8.3 alias for the runner's temp directory. Set up
+// fixtures with their real names, as required by the production path checks.
+func fixtureDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	return dir
+}
+
 func testTemplate(t *testing.T) Options {
 	t.Helper()
-	dir := t.TempDir()
+	dir := fixtureDir(t)
 	src := filepath.Join(dir, "1Cv8.1CD")
 	must(t, os.WriteFile(src, []byte("test backup"), 0600))
 	return Options{Dir: filepath.Join(dir, "Изолированный профиль"), Source: src, Target: "lesson", Configuration: "Контур", Version: "1.2.3", User: "Администратор", Scopes: []string{example}, IncludeText: true, AllowEdits: true, TimeoutSeconds: 600}
@@ -112,7 +122,7 @@ func TestProfileRestrictions(t *testing.T) {
 }
 
 func TestProfileLockAndUnsafeFiles(t *testing.T) {
-	dir := t.TempDir()
+	dir := fixtureDir(t)
 	l, err := tryLock(dir)
 	must(t, err)
 	if l2, e := tryLock(dir); e == nil {
@@ -143,13 +153,13 @@ func TestProfileLockAndUnsafeFiles(t *testing.T) {
 
 func TestCopyRefusesStaleTemplateAndCancelledTransfer(t *testing.T) {
 	o := testTemplate(t)
-	dest := filepath.Join(t.TempDir(), "copy")
+	dest := filepath.Join(fixtureDir(t), "copy")
 	if _, e := copyImage(t.Context(), o.Source, dest, digestOf("other")); e == nil {
 		t.Fatal("accepted wrong digest")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, e := copyImage(ctx, o.Source, filepath.Join(t.TempDir(), "cancelled"), ""); e == nil {
+	if _, e := copyImage(ctx, o.Source, filepath.Join(fixtureDir(t), "cancelled"), ""); e == nil {
 		t.Fatal("ignored cancellation")
 	}
 	data, e := os.ReadFile(o.Source)

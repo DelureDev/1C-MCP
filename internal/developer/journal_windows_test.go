@@ -8,7 +8,7 @@ import (
 )
 
 func TestAtomicStateSurvivesBriefSharingConflict(t *testing.T) {
-	dir := t.TempDir()
+	dir := fixtureDir(t)
 	path := filepath.Join(dir, "record.json")
 	must(t, writeRecord(path, "before"))
 	// Model an antivirus/indexer with temporary access during a state update.
@@ -44,7 +44,7 @@ func TestWindowsProfileRejectsAliasesAndHeldImages(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			o := testTemplate(t)
 			if kind == "alias" {
-				dir := t.TempDir()
+				dir := fixtureDir(t)
 				other := filepath.Join(dir, imageName)
 				must(t, os.Link(o.Source, other))
 				o.Source = other
