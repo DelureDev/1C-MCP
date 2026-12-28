@@ -28,6 +28,12 @@ func (e *Engine) built(ctx context.Context, id, sha string, h head) (record, *fa
 	if h.Request != "" && (b.Workspace != h.Workspace || b.Revision != h.Revision) {
 		return record{}, stale
 	}
+	if b.Kind == "cfe" && h.Request != "" {
+		g, update := e.c.extensionUpdate(b.Name)
+		if update != (b.ExtensionBaseline != "") || update && (g.SourceSHA != b.ExtensionBaseline || g.UUID != b.ExtensionUUID) {
+			return record{}, extensionIdentity
+		}
+	}
 	digest, err := fileDigest(ctx, artifactFile(e.workDir(b.Request), b.Kind))
 	if err != nil || digest != sha {
 		return record{}, stale
@@ -62,6 +68,16 @@ type approval struct {
 func (e *Engine) approvalFile(b record, suite string) string {
 	return filepath.Join(e.workDir(b.Request), "approval-"+suite+".json")
 }
+func (e *Engine) ownerConsent(b record, suite string) string {
+	// Static suite hashes are part of the original profile. Bind a later
+	// grant separately so reusing its ID never transfers old consent.
+	for _, g := range e.c.owner.Suites {
+		if g.ID == suite {
+			return hashJSON([]any{consentDigest(b, suite), g})
+		}
+	}
+	return consentDigest(b, suite)
+}
 func consentDigest(b record, suite string) string {
 	return hashJSON([]any{b.Profile, b.RequestDigest, b.Status, suite})
 }
@@ -77,7 +93,7 @@ func Approve(ctx context.Context, path, job, sha, suite string) *fault {
 		return f
 	}
 	defer e.Close()
-	lock, err := tryLock(e.c.Root)
+	lock, err := e.acquireWriter("")
 	if err != nil {
 		return busy
 	}
@@ -91,6 +107,9 @@ func Approve(ctx context.Context, path, job, sha, suite string) *fault {
 	}
 	h, _, f := e.snapshot(Input{Workspace: b.Workspace, Revision: b.Revision})
 	if f != nil {
+		return f
+	}
+	if f = e.ensureImage(ctx, h); f != nil {
 		return f
 	}
 	expires := time.Now().Add(previewTTL).Unix()
@@ -118,7 +137,7 @@ func Approve(ctx context.Context, path, job, sha, suite string) *fault {
 	if _, err := os.Lstat(name + ".used"); !os.IsNotExist(err) {
 		return consentUsed
 	}
-	next := approval{Digest: consentDigest(b, suite), Expires: expires}
+	next := approval{Digest: e.ownerConsent(b, suite), Expires: expires}
 	// A build may outlive its unused grant. Only an explicit local approval
 	// under the writer lock can renew that identical build and suite.
 	if _, err := os.Lstat(name); !os.IsNotExist(err) {
@@ -148,7 +167,7 @@ func (e *Engine) consent(b record, suite string, consume bool) *fault {
 	}
 	var a approval
 	data, err := readSmall(p, 1024)
-	if err != nil || json.Unmarshal(data, &a) != nil || a.Digest != consentDigest(b, suite) || a.Expires <= time.Now().Unix() {
+	if err != nil || json.Unmarshal(data, &a) != nil || a.Digest != e.ownerConsent(b, suite) || a.Expires <= time.Now().Unix() {
 		return needConsent
 	}
 	if consume && writeNew(p+".used", data) != nil {

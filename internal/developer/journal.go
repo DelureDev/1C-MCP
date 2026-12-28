@@ -14,22 +14,25 @@ import (
 // user, not an attacker controlling that same account.
 type record struct {
 	Status
-	Profile       string
-	RequestDigest string
-	Issues        []Issue
-	Changes       []Change
-	Edits         []Edit
-	Candidate     string
-	Preview       string
-	Saved         *head              `json:",omitempty"`
-	Measurements  []Measurement      `json:",omitempty"`
-	Commands      []InheritedCommand `json:",omitempty"`
-	Manifest      []FileInfo         `json:",omitempty"`
-	Checksum      string
+	Profile           string
+	RequestDigest     string
+	Issues            []Issue
+	Changes           []Change
+	Edits             []Edit
+	Candidate         string
+	Preview           string
+	Saved             *head              `json:",omitempty"`
+	Measurements      []Measurement      `json:",omitempty"`
+	Commands          []InheritedCommand `json:",omitempty"`
+	Manifest          []FileInfo         `json:",omitempty"`
+	ExtensionBaseline string             `json:",omitempty"`
+	SuiteSHA          string             `json:",omitempty"`
+	CommitProof       string             `json:",omitempty"`
+	Checksum          string
 }
 
 func changesHead(op string) bool {
-	return op == "dev_stage" || op == "dev_restore" || op == "dev_apply"
+	return op == "dev_refresh" || op == "dev_stage" || op == "dev_restore" || op == "dev_apply"
 }
 func (e *Engine) jobPath(id string) string { return filepath.Join(e.c.Root, "jobs", id+".json") }
 func (e *Engine) save(j record) error {
@@ -129,7 +132,7 @@ func (e *Engine) recoverPending() *fault {
 			return incomplete
 		}
 	}
-	if changesHead(j.Operation) && j.State == "unknown" {
+	if (changesHead(j.Operation) || e.c.Personal) && j.State == "unknown" {
 		if writeRecord(filepath.Join(e.c.Root, "quarantine.json"), id) != nil {
 			return incomplete
 		}
@@ -209,15 +212,20 @@ func (e *Engine) submit(op string, in Input) (Status, *fault) {
 	if _, err = os.Lstat(e.jobPath(in.Request)); !os.IsNotExist(err) {
 		return e.replay(in.Request, digest, true)
 	}
-	if changesHead(op) || op == "dev_prepare_apply" {
+	if e.c.Personal {
+		if _, err = os.Lstat(e.loanPath()); !os.IsNotExist(err) {
+			return Status{}, needRecovery
+		}
+	}
+	if e.c.Personal || changesHead(op) || op == "dev_prepare_apply" {
 		if _, err = os.Lstat(filepath.Join(e.c.Root, "quarantine.json")); !os.IsNotExist(err) {
 			return Status{}, interrupted
 		}
 	}
-	jobs, err := os.ReadDir(filepath.Join(e.c.Root, "jobs"))
+	jobs, err := publishedFiles(filepath.Join(e.c.Root, "jobs"))
 	// Leave enough journal entries for the safety backup, preparation
 	// and restoration of every retained workspace after an update.
-	limit := maxJobs
+	limit := e.jobLimit()
 	if e.c.AllowRestore && op != "dev_backup" && op != "dev_restore" && !(op == "dev_prepare_apply" && in.Kind == "restore") {
 		limit -= 3 * maxCopies
 	}
@@ -248,6 +256,7 @@ func (e *Engine) work(j record, in Input) {
 	ctx, cancel := context.WithTimeout(e.ctx, time.Duration(e.c.TimeoutSeconds)*time.Second*3)
 	defer cancel()
 	f := e.execute(ctx, &j, in)
+	f = e.finishPersonal(&j, f)
 	if f != nil {
 		j.State = "failed"
 		j.Error = f
@@ -262,7 +271,16 @@ func (e *Engine) work(j record, in Input) {
 			j.Verdict = "passed"
 		}
 	}
+	if e.c.Personal && j.State == "completed" && j.Verdict == "passed" && slices.Contains([]string{"dev_backup", "dev_stage", "dev_extension_snapshot"}, j.Operation) {
+		tidy, stop := context.WithTimeout(context.Background(), time.Minute)
+		size, err := e.tidyJob(tidy, j)
+		j.Reclaimed, j.CleanupPending = size, err != nil
+		stop()
+	}
 	if e.save(j) == nil {
+		if e.c.Personal {
+			_ = writeRecord(filepath.Join(e.c.Root, "last-job.json"), j.Request)
+		}
 		_ = e.recoverPending()
 	}
 }

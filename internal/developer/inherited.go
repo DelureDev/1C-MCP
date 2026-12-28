@@ -3,7 +3,10 @@ package developer
 import (
 	"context"
 	"encoding/xml"
+	"maps"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -149,6 +152,39 @@ func verifiedCommands(c config, base tree, p projectTree, text string) []Inherit
 }
 
 func (e *Engine) checkExtensionHandlers(ctx context.Context, d *driver, j *record) *fault {
+	// Parent form text is local evidence, never appended to the workspace
+	// grant. Export only explicitly registered forms actually adopted here.
+	var selected []string
+	for _, id := range d.c.owner.Parents {
+		s, ok := parseScope(id)
+		if !ok || s.XML == "" {
+			return denied
+		}
+		if _, found := d.pkg.Files[s.Meta]; found {
+			selected = append(selected, id)
+		}
+	}
+	if len(selected) > 0 {
+		evidence := *d
+		evidence.c.Scopes = selected
+		if f := e.native(ctx, &evidence, j, "export", "parent-evidence", nil); f != nil {
+			return f
+		}
+		parent, f := readExport(evidence.c, filepath.Join(d.root, "parent-evidence"))
+		if f != nil {
+			return f
+		}
+		oldConfig, oldBase := d.c, d.baseTree
+		defer func() { d.c, d.baseTree = oldConfig, oldBase }()
+		d.c.Scopes = append(slices.Clone(d.c.Scopes), selected...)
+		d.baseTree = maps.Clone(oldBase)
+		for k, b := range parent {
+			if previous, ok := oldBase[k]; ok && sum(previous) != sum(b) {
+				return stale
+			}
+			d.baseTree[k] = b
+		}
+	}
 	if f := e.native(ctx, d, j, "extension-handlers", "handlers", nil); f != nil {
 		return f
 	}

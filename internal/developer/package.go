@@ -128,12 +128,7 @@ func (d *driver) packageOutcome(step Step, text string) (Step, []Issue, *fault) 
 		case "extension-load":
 			good = text == "Загрузка конфигурации успешно завершена"
 		case "extension-apply":
-			for _, line := range strings.Split(text, "\n") {
-				if clean := strings.TrimSpace(line); clean != "" && !changedObject.MatchString(clean) {
-					return step, nil, incomplete
-				}
-			}
-			good = true
+			good = d.extensionApplyLog(text)
 		case "database-apply":
 			lines := strings.Join(strings.Fields(text), " ")
 			good = lines == "Принятие изменений... Обновление конфигурации успешно завершено" || lines == "Сбор служебной информации... Принятие изменений... Обновление конфигурации успешно завершено"
@@ -195,13 +190,16 @@ func (e *Engine) build(ctx context.Context, j *record, in Input, h head, t tree)
 	if f != nil {
 		return f
 	}
-	defer discardImage(d.root)
+	defer e.discardWork(d.root)
 	d.pkg, d.baseTree = p, t
 	if f = writeProject(filepath.Join(d.root, "input"), p.Files); f != nil {
 		return f
 	}
 	if p.Kind == "cfe" {
-		if f = e.steps(ctx, d, j, [2]string{"extension-absent", "free"}, [2]string{"extension-import", "import"}, [2]string{"extension-check", "syntax"}, [2]string{"extension-preflight", "compat"}, [2]string{"extension-pack", "pack"}); f != nil {
+		if f = e.extensionTarget(ctx, d, j); f != nil {
+			return f
+		}
+		if f = e.steps(ctx, d, j, [2]string{"extension-import", "import"}, [2]string{"extension-check", "syntax"}, [2]string{"extension-preflight", "compat"}, [2]string{"extension-pack", "pack"}); f != nil {
 			return f
 		}
 	} else if f = e.native(ctx, d, j, "external-pack", "pack", nil); f != nil {
@@ -216,19 +214,24 @@ func (e *Engine) build(ctx context.Context, j *record, in Input, h head, t tree)
 	if p.Kind == "cfe" {
 		// Discard the first copy and all of its platform-created sidecars.
 		// Never reuse a directory containing files from the original import.
-		discardImage(d.root)
+		e.discardWork(d.root)
 		second := filepath.Join(d.root, "verify")
 		if os.Mkdir(second, 0700) != nil || !validDir(second) || os.Mkdir(filepath.Join(second, "base"), 0700) != nil {
 			return incomplete
 		}
-		defer discardImage(second)
-		if _, err = copyImage(ctx, image(e.workDir(h.Request)), image(second), h.Image); err != nil {
-			return stale
+		defer e.discardWork(second)
+		if f = e.freshVerification(ctx, d, second, h); f != nil {
+			return f
 		}
 		if _, err = copyImage(ctx, file, artifactFile(second, p.Kind), digest); err != nil {
 			return stale
 		}
 		d.root = second
+		if _, update := d.c.extensionUpdate(p.Name); update {
+			if f = e.extensionTarget(ctx, d, j); f != nil {
+				return f
+			}
+		}
 		if f = e.steps(ctx, d, j, [2]string{"extension-load", "unpack"}, [2]string{"extension-preflight", "compatible"}, [2]string{"extension-export", "round"}); f != nil {
 			return f
 		}
@@ -250,6 +253,9 @@ func (e *Engine) build(ctx context.Context, j *record, in Input, h head, t tree)
 	j.Results = append(j.Results, "files", "project_file")
 	if f = comparePackage(p, actual); f != nil {
 		return f
+	}
+	if p.Kind == "cfe" {
+		j.ExtensionUUID = extensionUUID(projectTree{Files: actual})
 	}
 	j.Artifact = "artifact_" + j.Request
 	j.ArtifactSHA = digest

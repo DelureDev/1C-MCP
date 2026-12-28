@@ -12,6 +12,9 @@ import (
 // Unrelated workspaces cannot spend that reserve. Temporary check images
 // and trial restorations require extra disk space but are not retained.
 func (e *Engine) capacity(op string, h head) *fault {
+	if e.c.Personal {
+		return nil
+	} // One checked-out file, byte budget enforced before checkout.
 	work := filepath.Join(e.c.Root, "work")
 	dirs, err := os.ReadDir(work)
 	if err != nil {

@@ -251,7 +251,10 @@ func (e *Engine) project(j *record, in Input) *fault {
 	if !validDir(filepath.Dir(root)) || os.Mkdir(root, 0700) != nil {
 		return incomplete
 	}
-	if f = writeProject(filepath.Join(root, "project"), p.Files); f != nil {
+	return e.saveProject(j, p, root)
+}
+func (e *Engine) saveProject(j *record, p projectTree, root string) *fault {
+	if f := writeProject(filepath.Join(root, "project"), p.Files); f != nil {
 		return f
 	}
 	j.Project = "project_" + j.Request

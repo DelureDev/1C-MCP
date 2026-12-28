@@ -33,6 +33,9 @@ type Engine struct {
 	cancel context.CancelFunc
 	mu     sync.Mutex
 	wg     sync.WaitGroup
+	launch *DebugOptions
+	debug  debugManager
+	proxy  debugProxy
 }
 
 func Init(ctx context.Context, o Options, designer string) *fault {
@@ -83,26 +86,48 @@ func newEngine(path string, run executor) (*Engine, *fault) {
 	return &Engine{path: path, c: c, run: run, ctx: ctx, cancel: cancel}, nil
 }
 
-func (e *Engine) Close() {
+func (e *Engine) Close() { _ = e.Shutdown() }
+
+// Shutdown returns an explicit warning when an MCP disconnect could not
+// complete the debugger rescue. No native payload is included.
+func (e *Engine) Shutdown() *fault {
 	e.mu.Lock()
 	e.cancel()
 	e.mu.Unlock()
+	e.proxy.close()
+	err := e.debug.close()
 	e.wg.Wait()
+	if err != nil {
+		return debugReleaseFailed
+	}
+	return nil
 }
 func (e *Engine) current() bool {
 	c, f := loadProfile(e.path)
-	return f == nil && c.fingerprint == e.c.fingerprint
+	return f == nil && c.fingerprint == e.c.fingerprint && hashJSON(c.owner) == hashJSON(e.c.owner)
 }
 func (e *Engine) Tools() []string {
 	names := []string{"dev_capabilities", "dev_snapshot", "dev_status", "dev_result", "dev_inspect", "dev_check"}
+	if e.c.AllowDebug {
+		names = append(names, debugTools...)
+	}
+	if e.c.Personal {
+		names = append(names, "dev_workspace", "dev_refresh")
+	}
 	if e.c.AllowEdits && e.c.IncludeText {
-		names = append(names, "dev_plan", "dev_stage")
+		names = append(names, "dev_plan")
+		if !e.c.Personal || e.c.AllowRestore {
+			names = append(names, "dev_stage")
+		}
+	}
+	if e.c.AllowExtensionUpdates && e.c.IncludeText {
+		names = append(names, "dev_extension_snapshot")
 	}
 	if e.c.AllowBuild {
 		names = append(names, "dev_project", "dev_build")
 	}
 	if len(e.c.Suites) > 0 {
-		names = append(names, "dev_test")
+		names = append(names, "dev_test", "dev_compare_tests")
 	}
 	if e.c.AllowExtensions || e.c.AllowDatabaseUpdate || e.c.AllowRestore {
 		names = append(names, "dev_backup", "dev_prepare_apply")
@@ -117,13 +142,17 @@ func (e *Engine) Tools() []string {
 }
 
 func (e *Engine) capabilities() any {
+	mode, copies := "offline_copy", maxCopies
+	if e.c.Personal {
+		mode, copies = "personal", 1
+	}
 	return map[string]any{
 		"profile": format, "target_id": e.c.Target, "platform": e.c.Platform.Version,
 		"configuration": e.c.Configuration, "configuration_version": e.c.Version, "xml_version": "2.20",
 		"modules": slices.Clone(e.c.Scopes), "include_text": e.c.IncludeText, "allow_edits": e.c.AllowEdits,
 		"checks": map[string]string{"configuration": "HandlersExistence", "modules": "ThinClient, Server, ExternalConnection"},
-		"limits": map[string]int{"jobs": maxJobs, "retained_copies": maxCopies, "edits": 12, "step_timeout_seconds": e.c.TimeoutSeconds, "plan_ttl_seconds": int(previewTTL / time.Second)},
-		"mode":   "offline_copy", "database_update": e.c.AllowDatabaseUpdate, "extensions": e.c.AllowExtensions, "restore": e.c.AllowRestore, "runtime": len(e.c.Suites) > 0, "suites": e.publicSuites(), "allow_build": e.c.AllowBuild,
+		"limits": map[string]int{"jobs": e.jobLimit(), "retained_copies": copies, "edits": 12, "step_timeout_seconds": e.c.TimeoutSeconds, "plan_ttl_seconds": int(previewTTL / time.Second)},
+		"mode":   mode, "debug": e.c.AllowDebug, "extension_updates": e.c.AllowExtensionUpdates, "pinned_extensions": slices.Clone(e.c.ExtensionUpdates), "database_update": e.c.AllowDatabaseUpdate, "extensions": e.c.AllowExtensions, "restore": e.c.AllowRestore, "runtime": len(e.c.Suites) > 0, "suites": e.publicSuites(), "allow_build": e.c.AllowBuild,
 	}
 }
 
@@ -140,7 +169,14 @@ func (e *Engine) Call(ctx context.Context, op string, in Input) (any, *domain.Fa
 	if in.Limit < 0 || in.Limit > 50 || in.Offset < 0 || in.Offset > 1000000 {
 		return nil, invalid
 	}
+	if strings.HasPrefix(op, "dev_debug_") {
+		return e.debugCall(ctx, op, in)
+	}
 	switch op {
+	case "dev_compare_tests":
+		return e.compareTests(in)
+	case "dev_workspace":
+		return e.workspaceStatus(ctx)
 	case "dev_status", "dev_result":
 		id := in.Request
 		if in.Job != "" {
@@ -170,6 +206,10 @@ func (e *Engine) Call(ctx context.Context, op string, in Input) (any, *domain.Fa
 		return nil, invalid
 	}
 	switch op {
+	case "dev_refresh":
+		if !e.c.Personal || !digestKey.MatchString(in.SourceSHA) {
+			return nil, invalid
+		}
 	case "dev_check":
 		if len(in.Checks) < 1 || len(in.Checks) > 2 || len(in.Checks) == 2 && in.Checks[0] == in.Checks[1] {
 			return nil, invalid
@@ -197,6 +237,10 @@ func (e *Engine) Call(ctx context.Context, op string, in Input) (any, *domain.Fa
 		}
 	case "dev_test":
 		if _, ok := e.suite(in.Suite); !ok {
+			return nil, denied
+		}
+	case "dev_extension_snapshot":
+		if _, ok := e.c.extensionUpdate(in.Extension); !ok {
 			return nil, denied
 		}
 	case "dev_project":

@@ -17,21 +17,25 @@ import (
 // Options are accepted only from a local user during provisioning. The input
 // path is deliberately absent from the persistent profile and the MCP schemas.
 type Options struct {
-	Source              string
-	Dir                 string
-	Target              string
-	Configuration       string
-	Version             string
-	User                string
-	Scopes              []string
-	IncludeText         bool
-	AllowEdits          bool
-	AllowBuild          bool
-	AllowDatabaseUpdate bool
-	AllowExtensions     bool
-	AllowRestore        bool
-	Suites              []Suite
-	TimeoutSeconds      int
+	Personal              bool
+	AllowDebug            bool
+	Source                string
+	Dir                   string
+	Target                string
+	Configuration         string
+	Version               string
+	User                  string
+	Scopes                []string
+	IncludeText           bool
+	AllowEdits            bool
+	AllowBuild            bool
+	AllowDatabaseUpdate   bool
+	AllowExtensions       bool
+	AllowExtensionUpdates bool
+	ExtensionUpdates      []ExtensionUpdateGrant
+	AllowRestore          bool
+	Suites                []Suite
+	TimeoutSeconds        int
 }
 
 type Platform struct {
@@ -41,26 +45,31 @@ type Platform struct {
 }
 
 type config struct {
-	Format              string   `json:"format"`
-	ID                  string   `json:"profile_id"`
-	Root                string   `json:"root"`
-	Owner               string   `json:"owner"`
-	Platform            Platform `json:"platform"`
-	Target              string   `json:"target_id"`
-	Configuration       string   `json:"configuration"`
-	Version             string   `json:"configuration_version"`
-	User                string   `json:"user"`
-	Scopes              []string `json:"scopes"`
-	IncludeText         bool     `json:"include_text"`
-	AllowEdits          bool     `json:"allow_edits"`
-	AllowBuild          bool     `json:"allow_build,omitempty"`
-	AllowDatabaseUpdate bool     `json:"allow_database_update,omitempty"`
-	AllowExtensions     bool     `json:"allow_extensions,omitempty"`
-	AllowRestore        bool     `json:"allow_restore,omitempty"`
-	Suites              []Suite  `json:"suites,omitempty"`
-	TimeoutSeconds      int      `json:"timeout_seconds"`
-	SeedSHA             string   `json:"seed_sha256"`
-	fingerprint         string
+	Personal              bool                   `json:"personal,omitempty"`
+	AllowDebug            bool                   `json:"allow_debug,omitempty"`
+	Format                string                 `json:"format"`
+	ID                    string                 `json:"profile_id"`
+	Root                  string                 `json:"root"`
+	Owner                 string                 `json:"owner"`
+	Platform              Platform               `json:"platform"`
+	Target                string                 `json:"target_id"`
+	Configuration         string                 `json:"configuration"`
+	Version               string                 `json:"configuration_version"`
+	User                  string                 `json:"user"`
+	Scopes                []string               `json:"scopes"`
+	IncludeText           bool                   `json:"include_text"`
+	AllowEdits            bool                   `json:"allow_edits"`
+	AllowBuild            bool                   `json:"allow_build,omitempty"`
+	AllowDatabaseUpdate   bool                   `json:"allow_database_update,omitempty"`
+	AllowExtensions       bool                   `json:"allow_extensions,omitempty"`
+	AllowExtensionUpdates bool                   `json:"allow_extension_updates,omitempty"`
+	ExtensionUpdates      []ExtensionUpdateGrant `json:"extension_updates,omitempty"`
+	AllowRestore          bool                   `json:"allow_restore,omitempty"`
+	Suites                []Suite                `json:"suites,omitempty"`
+	TimeoutSeconds        int                    `json:"timeout_seconds"`
+	SeedSHA               string                 `json:"seed_sha256"`
+	fingerprint           string
+	owner                 ownerGrants
 }
 
 const format = "onec-developer/v1"
@@ -78,7 +87,7 @@ var (
 )
 
 func validOptions(o Options) bool {
-	if o.AllowDatabaseUpdate && !o.AllowEdits || o.AllowExtensions && !o.AllowBuild || !validSuites(o, false) || !local(o.Dir) || !local(o.Source) || !strings.EqualFold(filepath.Base(o.Source), imageName) || !targetKey.MatchString(o.Target) ||
+	if o.AllowDebug && (!o.Personal || !o.IncludeText) || !validExtensionUpdates(o.AllowExtensionUpdates, o.AllowExtensions, o.AllowRestore, o.ExtensionUpdates) || o.AllowDatabaseUpdate && !o.AllowEdits || o.AllowExtensions && !o.AllowBuild || !validSuites(o, false) || !local(o.Dir) || !local(o.Source) || !strings.EqualFold(filepath.Base(o.Source), imageName) || !targetKey.MatchString(o.Target) ||
 		!safeName(o.Configuration) || !configVersion.MatchString(o.Version) || o.User != "" && (!username.MatchString(o.User) || strings.TrimSpace(o.User) != o.User) ||
 		len(o.Scopes) == 0 || len(o.Scopes) > 32 || o.AllowEdits && !o.IncludeText || o.AllowBuild && !o.AllowEdits || o.TimeoutSeconds < 5 || o.TimeoutSeconds > 3600 {
 		return false
@@ -127,18 +136,18 @@ func createProfile(ctx context.Context, o Options, install Platform) *fault {
 	if writeNew(filepath.Join(o.Dir, ".gitignore"), []byte("*\n")) != nil {
 		return profileInvalid
 	}
-	for _, sub := range []string{"seed", "jobs", "work", "heads", "clients"} {
+	for _, sub := range append(profileDirs(o.Personal), "clients") {
 		if os.Mkdir(filepath.Join(o.Dir, sub), 0700) != nil {
 			return profileInvalid
 		}
 	}
-	hash, e := copyImage(ctx, o.Source, filepath.Join(o.Dir, "seed", imageName), "")
+	hash, e := copyImage(ctx, o.Source, filepath.Join(o.Dir, profileDirs(o.Personal)[0], imageName), "")
 	if e != nil {
 		return &fault{Code: "SEED_UNAVAILABLE", Message: "Не удалось прочитать закрытую файловую копию или создать собственный экземпляр. Проверьте путь, занятость и свободное место."}
 	}
-	c := config{Format: format, ID: domain.CallID(), Root: o.Dir, Owner: owner, Target: o.Target,
+	c := config{Personal: o.Personal, AllowDebug: o.AllowDebug, Format: format, ID: domain.CallID(), Root: o.Dir, Owner: owner, Target: o.Target,
 		Platform: install, SeedSHA: hash, User: o.User, Configuration: o.Configuration, Version: o.Version, Scopes: o.Scopes,
-		IncludeText: o.IncludeText, AllowEdits: o.AllowEdits, AllowBuild: o.AllowBuild, AllowDatabaseUpdate: o.AllowDatabaseUpdate, AllowExtensions: o.AllowExtensions, AllowRestore: o.AllowRestore, Suites: o.Suites, TimeoutSeconds: o.TimeoutSeconds}
+		IncludeText: o.IncludeText, AllowEdits: o.AllowEdits, AllowBuild: o.AllowBuild, AllowDatabaseUpdate: o.AllowDatabaseUpdate, AllowExtensions: o.AllowExtensions, AllowExtensionUpdates: o.AllowExtensionUpdates, ExtensionUpdates: o.ExtensionUpdates, AllowRestore: o.AllowRestore, Suites: o.Suites, TimeoutSeconds: o.TimeoutSeconds}
 	if e := writeRecord(filepath.Join(o.Dir, "developer.json"), c); e != nil {
 		return profileInvalid
 	}
@@ -162,16 +171,28 @@ func loadProfile(path string) (config, *fault) {
 		return config{}, profileInvalid
 	}
 	owner, e := principal()
-	o := Options{Dir: c.Root, Source: filepath.Join(c.Root, "seed", imageName), Target: c.Target, Configuration: c.Configuration, Version: c.Version, User: c.User,
-		Scopes: c.Scopes, IncludeText: c.IncludeText, AllowEdits: c.AllowEdits, AllowBuild: c.AllowBuild, AllowDatabaseUpdate: c.AllowDatabaseUpdate, AllowExtensions: c.AllowExtensions, AllowRestore: c.AllowRestore, Suites: c.Suites, TimeoutSeconds: c.TimeoutSeconds}
+	o := Options{Personal: c.Personal, AllowDebug: c.AllowDebug, Dir: c.Root, Source: filepath.Join(c.Root, profileDirs(c.Personal)[0], imageName), Target: c.Target, Configuration: c.Configuration, Version: c.Version, User: c.User,
+		Scopes: c.Scopes, IncludeText: c.IncludeText, AllowEdits: c.AllowEdits, AllowBuild: c.AllowBuild, AllowDatabaseUpdate: c.AllowDatabaseUpdate, AllowExtensions: c.AllowExtensions, AllowExtensionUpdates: c.AllowExtensionUpdates, ExtensionUpdates: c.ExtensionUpdates, AllowRestore: c.AllowRestore, Suites: c.Suites, TimeoutSeconds: c.TimeoutSeconds}
 	if e != nil || owner == "" || owner != c.Owner || !validOptions(o) || !validSuites(o, true) {
 		return config{}, denied
 	}
-	for _, sub := range []string{"seed", "jobs", "work", "heads"} {
+	for _, sub := range profileDirs(c.Personal) {
 		if !validDir(filepath.Join(c.Root, sub)) {
 			return config{}, denied
 		}
 	}
 	c.fingerprint = sum(data)
+	if f := c.loadGrants(); f != nil {
+		return config{}, f
+	}
 	return c, nil
+}
+
+// Personal profiles own a single live test image. No seed file or path back
+// to the original database is retained.
+func profileDirs(personal bool) []string {
+	if personal {
+		return []string{"base", "jobs", "work", "heads", "blocks", "points"}
+	}
+	return []string{"seed", "jobs", "work", "heads"}
 }

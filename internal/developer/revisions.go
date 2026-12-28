@@ -26,6 +26,7 @@ type head struct {
 	Protected    bool   `json:",omitempty"`
 	Tracked      bool   `json:",omitempty"`
 	Aligned      bool   `json:",omitempty"`
+	ManagedSHA   string `json:",omitempty"`
 }
 
 var supportChanged = &fault{Code: "SUPPORT_CHANGED", Message: "При обратной выгрузке изменились сведения о поддержке. Новая ревизия не принята."}
@@ -91,6 +92,9 @@ func (e *Engine) clone(ctx context.Context, j *record, h head) (*driver, *fault)
 	}
 	if os.Mkdir(root, 0700) != nil || !validDir(root) || os.Mkdir(filepath.Join(root, "base"), 0700) != nil {
 		return nil, incomplete
+	}
+	if e.c.Personal {
+		return e.checkout(ctx, j, h, root)
 	}
 	from, expected := filepath.Join(e.c.Root, "seed", imageName), e.c.SeedSHA
 	if h.Request != "" {
@@ -200,11 +204,20 @@ func (e *Engine) publish(ctx context.Context, j *record, d *driver, parent head,
 		return supportChanged
 	}
 	h.Tracked, h.SupportSHA = true, support
+	// Managed code is optional and is never added to the normal edit scope.
+	// Bind it to this verified export before the owner can opt in to debugging.
+	if e.c.AllowDebug {
+		if raw, err := readSmall(filepath.Join(d.root, "src", filepath.FromSlash(managedPath)), 32<<20); err == nil && len(raw) > 0 {
+			h.ManagedSHA = sum(raw)
+		}
+	}
 	h.Aligned = aligned
 	j.SupportSHA = support
 	h.Staged = j.Operation == "dev_stage"
 	h.Protected = j.Operation == "dev_apply" || h.Staged && parent.Protected
-	h.Extension, h.ExtensionSHA = parent.Extension, parent.ExtensionSHA
+	if j.Operation != "dev_refresh" {
+		h.Extension, h.ExtensionSHA = parent.Extension, parent.ExtensionSHA
+	}
 	if h.Staged {
 		h.Baseline = parent.Baseline
 		if !parent.Staged {
@@ -215,21 +228,32 @@ func (e *Engine) publish(ctx context.Context, j *record, d *driver, parent head,
 		h.Extension, h.ExtensionSHA = j.Artifact, j.ArtifactSHA
 	}
 	if j.Operation == "dev_restore" {
-		if j.Saved == nil || j.Saved.Staged || j.Saved.Image != j.RestoreSHA || j.Saved.Tree != h.Tree {
+		if j.Saved == nil || j.Saved.Staged || j.Saved.Image != j.RestoreSHA || j.Saved.Tree != h.Tree || j.Saved.ManagedSHA != "" && j.Saved.ManagedSHA != h.ManagedSHA {
 			return incomplete
 		}
 		h.Extension, h.ExtensionSHA = j.Saved.Extension, j.Saved.ExtensionSHA
-		// Opening a file database in Designer may update service bytes. The
-		// final restored image is a second byte-for-byte copy of the tested one.
-		if !validDir(filepath.Dir(image(d.root))) || os.Remove(image(d.root)) != nil {
-			return incomplete
+		if e.c.Personal {
+			saved, f := e.readPoint(j.Restore)
+			if f != nil {
+				return f
+			}
+			if f = e.rewind(ctx, image(d.root), saved, j.RestoreSHA); f != nil {
+				return f
+			}
+			h.Image = j.RestoreSHA
+		} else {
+			// Opening a file database in Designer may update service bytes. The
+			// final restored image is a second byte-for-byte copy of the tested one.
+			if !validDir(filepath.Dir(image(d.root))) || os.Remove(image(d.root)) != nil {
+				return incomplete
+			}
+			from := coldImage(e.workDir(strings.TrimPrefix(j.Restore, "backup_")))
+			verified, err := copyImage(ctx, from, image(d.root), j.RestoreSHA)
+			if err != nil {
+				return incomplete
+			}
+			h.Image = verified
 		}
-		from := coldImage(e.workDir(strings.TrimPrefix(j.Restore, "backup_")))
-		verified, err := copyImage(ctx, from, image(d.root), j.RestoreSHA)
-		if err != nil {
-			return incomplete
-		}
-		h.Image = verified
 	}
 	h.Revision = e.revision(h)
 	if !e.current() {
@@ -237,6 +261,12 @@ func (e *Engine) publish(ctx context.Context, j *record, d *driver, parent head,
 	}
 	if ctx.Err() != nil {
 		return reason(ctx.Err())
+	}
+	if e.c.Personal {
+		j.CommitProof = hashJSON(h)
+		if f = e.advance(j, "publish_head"); f != nil {
+			return f
+		}
 	}
 	if writeRecord(e.headFile(ws), h) != nil {
 		return incomplete

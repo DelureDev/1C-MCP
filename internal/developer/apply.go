@@ -27,16 +27,36 @@ func (e *Engine) backup(ctx context.Context, j *record, h head, t tree) *fault {
 	if h.Staged {
 		return backupRequired
 	}
+	if e.c.Personal {
+		existing, f := e.pointForRevision(ctx, h)
+		if f != nil {
+			return f
+		}
+		if existing.Backup != "" {
+			j.Backup, j.BackupSHA, j.ExportSHA, j.SupportSHA = existing.Backup, existing.BackupSHA, existing.ExportSHA, existing.SupportSHA
+			j.Effect = "backup_reused"
+			return nil
+		}
+	}
 	d, f := e.clone(ctx, j, h)
 	if f != nil {
 		return f
 	}
-	defer discardImage(d.root)
+	defer e.discardWork(d.root)
 	defer func() {
 		if j.Effect != "backup_verified" {
 			discardCold(d.root)
 		}
 	}()
+	if e.c.Personal {
+		p, f := e.readPoint("rolling")
+		if f != nil {
+			return f
+		}
+		if f = e.rewind(ctx, image(d.root), p, h.Image); f != nil {
+			return f
+		}
+	}
 	if f = e.native(ctx, d, j, "export", "trial", nil); f != nil {
 		return f
 	}
@@ -44,9 +64,12 @@ func (e *Engine) backup(ctx context.Context, j *record, h head, t tree) *fault {
 	if f != nil || !equalTree(actual, t) {
 		return mismatch
 	}
-	digest, err := fileDigest(ctx, coldImage(d.root))
-	if err != nil || digest != h.Image {
-		return incomplete
+	digest := h.Image
+	if !e.c.Personal {
+		got, err := fileDigest(ctx, coldImage(d.root))
+		if err != nil || got != h.Image {
+			return incomplete
+		}
 	}
 	support, bad := supportHash(ctx, filepath.Join(d.root, "trial"))
 	if bad != nil || h.Tracked && support != h.SupportSHA {
@@ -55,6 +78,22 @@ func (e *Engine) backup(ctx context.Context, j *record, h head, t tree) *fault {
 	j.SupportSHA = support
 	j.Saved = &h
 	j.Backup, j.BackupSHA, j.ExportSHA = "backup_"+j.Request, digest, h.Tree
+	if e.c.Personal {
+		p, f := e.readPoint("rolling")
+		if f != nil || p.Image != digest {
+			return corruptPoint
+		}
+		if _, err := os.Lstat(e.pointPath(j.Backup)); !os.IsNotExist(err) {
+			return incomplete
+		}
+		j.CommitProof = hashJSON(p)
+		if f = e.advance(j, "publish_backup"); f != nil {
+			return f
+		}
+		if writeRecord(e.pointPath(j.Backup), p) != nil {
+			return incomplete
+		}
+	}
 	j.Effect = "backup_verified"
 	return nil
 }
@@ -69,6 +108,13 @@ func (e *Engine) verifiedBackup(ctx context.Context, id, workspace, revision str
 		e.revision(*b.Saved) != b.Revision || revision != "" && b.Revision != revision || b.BackupSHA != b.Saved.Image || b.ExportSHA != b.Saved.Tree ||
 		len(b.Steps) != 1 || b.Steps[0].Kind != "export" || b.Steps[0].Status != "passed" {
 		return record{}, backupRequired
+	}
+	if e.c.Personal {
+		p, f := e.readPoint(b.Backup)
+		if f != nil || e.verifyPoint(ctx, p, b.BackupSHA) != nil {
+			return record{}, backupRequired
+		}
+		return b, nil
 	}
 	hash, err := fileDigest(ctx, coldImage(e.workDir(b.Request)))
 	if err != nil || hash != b.BackupSHA {
@@ -137,7 +183,10 @@ func (e *Engine) verifyChange(ctx context.Context, j *record, h head) *fault {
 		}
 		j.Project, j.SourceSHA, j.Name = artifact.Project, artifact.SourceSHA, artifact.Name
 	case "restore":
-		if !e.c.AllowRestore || h.Staged || j.CheckJob != "" || j.Artifact != "" || j.ArtifactSHA != "" || j.Backup == j.Restore {
+		// Discarding an unpublished stage may return only to its own
+		// verified baseline, with the same explicit restore approval.
+		discardStage := e.c.Personal && h.Staged && j.Backup == j.Restore && b.Revision == h.Baseline
+		if !e.c.AllowRestore || j.CheckJob != "" || j.Artifact != "" || j.ArtifactSHA != "" || (!discardStage && (h.Staged || j.Backup == j.Restore)) {
 			return denied
 		}
 		restore, f := e.verifiedBackup(ctx, j.Restore, h.Workspace, "")
@@ -167,7 +216,7 @@ func (e *Engine) prepareApply(ctx context.Context, j *record, in Input, h head) 
 	if f := e.verifyChange(ctx, j, h); f != nil {
 		return f
 	}
-	if hash, err := fileDigest(ctx, image(e.workDir(h.Request))); err != nil || hash != h.Image {
+	if hash, err := fileDigest(ctx, e.checkedImage(h)); err != nil || hash != h.Image {
 		return stale
 	}
 	root := e.workDir(j.Request)
@@ -203,7 +252,7 @@ func (e *Engine) apply(ctx context.Context, j *record, in Input, h head, t tree)
 	j.Name, j.Project, j.SourceSHA, j.Artifact, j.ArtifactSHA = p.Name, p.Project, p.SourceSHA, p.Artifact, p.ArtifactSHA
 	j.Prepared, j.CheckJob, j.Saved = p.Prepared, p.CheckJob, p.Saved
 	if p.Kind == "restore" {
-		if hash, err := fileDigest(ctx, image(e.workDir(h.Request))); err != nil || hash != h.Image {
+		if hash, err := fileDigest(ctx, e.checkedImage(h)); err != nil || hash != h.Image {
 			return stale
 		}
 		t, f = readExport(e.c, filepath.Join(e.workDir(p.Saved.Request), "src"))
@@ -217,7 +266,7 @@ func (e *Engine) apply(ctx context.Context, j *record, in Input, h head, t tree)
 	}
 	defer func() {
 		if j.Effect == "scratch_only" {
-			discardImage(d.root)
+			e.discardWork(d.root)
 		}
 	}()
 	if p.Kind == "cfe" {
@@ -233,7 +282,10 @@ func (e *Engine) apply(ctx context.Context, j *record, in Input, h head, t tree)
 		if _, err := copyImage(ctx, src, artifactFile(d.root, "cfe"), p.ArtifactSHA); err != nil {
 			return stale
 		}
-		if f = e.steps(ctx, d, j, [2]string{"extension-absent", "free"}, [2]string{"extension-load", "load"}, [2]string{"extension-check", "syntax"}, [2]string{"extension-preflight", "compat"}, [2]string{"extension-export", "review"}); f != nil {
+		if f = e.extensionTarget(ctx, d, j); f != nil {
+			return f
+		}
+		if f = e.steps(ctx, d, j, [2]string{"extension-load", "load"}, [2]string{"extension-check", "syntax"}, [2]string{"extension-preflight", "compat"}, [2]string{"extension-export", "review"}); f != nil {
 			return f
 		}
 		round, f := packageFiles(filepath.Join(d.root, "review"), true)
@@ -263,6 +315,7 @@ func (e *Engine) apply(ctx context.Context, j *record, in Input, h head, t tree)
 			return mismatch
 		}
 		j.ExportSHA = treeDigest(round)
+		j.ExtensionUUID = extensionUUID(projectTree{Files: round})
 	}
 	return e.publish(ctx, j, d, h, t)
 }

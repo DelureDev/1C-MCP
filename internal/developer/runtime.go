@@ -123,6 +123,7 @@ func (e *Engine) runSuite(ctx context.Context, j *record, in Input, h head) *fau
 		return noRuntime
 	}
 	j.Suite, j.Kind, j.TestContext = s.ID, s.Kind, s.Context
+	j.SuiteSHA = s.SHA
 	var packageJob record
 	switch s.Kind {
 	case "epf", "erf":
@@ -166,7 +167,7 @@ func (e *Engine) runSuite(ctx context.Context, j *record, in Input, h head) *fau
 	if f != nil {
 		return f
 	}
-	defer discardImage(d.root)
+	defer e.discardWork(d.root)
 	if packageJob.Job != "" {
 		out := artifactFile(d.root, s.Kind)
 		if _, err := copyImage(ctx, artifactFile(e.workDir(packageJob.Request), s.Kind), out, j.ArtifactSHA); err != nil {

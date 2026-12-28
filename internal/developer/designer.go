@@ -21,6 +21,7 @@ type driver struct {
 	delta       tree
 	pkg         projectTree
 	baseTree    tree
+	existing    tree
 	inherited   []InheritedCommand
 	artifactSHA string
 	authorized  bool

@@ -63,6 +63,10 @@ func showFiles(c config, j record) bool {
 	if !c.AllowBuild || !c.IncludeText {
 		return false
 	}
+	if j.Operation == "dev_extension_snapshot" {
+		g, ok := c.extensionUpdate(j.Name)
+		return ok && g.SourceSHA == j.SourceSHA && g.UUID == j.ExtensionUUID && j.State == "completed"
+	}
 	return j.Operation == "dev_project" && j.State == "completed" || j.Operation == "dev_build" && (j.State == "completed" || j.State == "failed" && j.Error != nil && j.Error.Code == mismatch.Code)
 }
 

@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -83,6 +85,47 @@ func writeRecord(path string, v any) error {
 		return e
 	}
 	return publishRecord(tmp, path)
+}
+
+// Temporary metadata files can survive termination between fsync and
+// publication. They have no authority over the visible head or manifests.
+var privateTemporary = regexp.MustCompile(`^\.state-[0-9]{1,10}$`)
+
+func publishedFiles(root string) ([]os.DirEntry, error) {
+	if !validDir(root) {
+		return nil, denied
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(entries, func(item os.DirEntry) bool {
+		return item.Type().IsRegular() && privateTemporary.MatchString(item.Name())
+	}), nil
+}
+
+// Publish immutable block names only after all compressed bytes are durable.
+// A terminated write cannot leave a zero-length block under its final digest.
+func writeBlock(path string, b []byte) error {
+	if !local(path) || !validDir(filepath.Dir(path)) {
+		return denied
+	}
+	file, err := os.CreateTemp(filepath.Dir(path), ".state-*")
+	if err != nil {
+		return err
+	}
+	tmp := file.Name()
+	defer os.Remove(tmp)
+	if _, err = file.Write(b); err == nil {
+		err = file.Sync()
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return renameImage(tmp, path)
 }
 
 func writeNew(path string, b []byte) error {

@@ -1,6 +1,7 @@
 package developer
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -55,8 +56,11 @@ func (e *Engine) inspect(in Input) (Page, *fault) {
 	if in.View == "procedure" && !e.c.IncludeText {
 		return Page{}, denied
 	}
-	_, t, f := e.snapshot(in)
+	head, t, f := e.snapshot(in)
 	if f != nil {
+		return Page{}, f
+	}
+	if f = e.ensureImage(context.Background(), head); f != nil {
 		return Page{}, f
 	}
 	p := Page{Workspace: in.Workspace, Revision: in.Revision}
@@ -126,6 +130,11 @@ func (e *Engine) result(in Input, j record) (Page, *fault) {
 		if !e.c.AllowBuild || !e.c.IncludeText {
 			return Page{}, denied
 		}
+		for _, cmd := range j.Commands {
+			if !slices.Contains(e.c.Scopes, cmd.Module) && !slices.Contains(e.c.owner.Parents, cmd.Module) {
+				return Page{}, denied
+			}
+		}
 		p.Commands = portion(&p, in, j.Commands)
 	case "project_file":
 		return e.projectFile(in, j, p)
@@ -135,6 +144,21 @@ func (e *Engine) result(in Input, j record) (Page, *fault) {
 		}
 		p.Files = portion(&p, in, j.Manifest)
 	case "diff":
+		if j.Operation == "dev_build" && j.Kind == "cfe" && j.State == "completed" && e.c.AllowBuild && e.c.IncludeText && e.c.AllowExtensionUpdates {
+			g, ok := e.c.extensionUpdate(j.Name)
+			if !ok || g.UUID != j.ExtensionUUID || g.SourceSHA != j.ExtensionBaseline {
+				return Page{}, denied
+			}
+			p.Diff = portion(&p, in, j.Changes)
+			for len(p.Diff) > 1 {
+				if _, f := bounded(p); f == nil {
+					break
+				}
+				p.Diff = p.Diff[:len(p.Diff)-1]
+				p.Next = min(in.Offset, len(j.Changes)) + len(p.Diff)
+			}
+			return bounded(p)
+		}
 		// A plan is deliberately small enough for a single preview. The token
 		// is never returned separately or on a truncated preview.
 		if !e.c.AllowEdits || j.Operation != "dev_plan" || j.State != "completed" || in.Offset != 0 || in.Limit != 0 {

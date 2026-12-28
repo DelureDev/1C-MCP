@@ -29,7 +29,13 @@ const usage = `1C MCP · локальный сервер для 1С
   1c-mcp setup --demo analyst|accountant [--dir каталог]
   1c-mcp connect --base идентификатор --label название --url https://сервер/публикация --instance UUID --dir абсолютный-каталог
   1c-mcp doctor --config абсолютный-путь-к-profile.json
-  1c-mcp dev-init --target имя --source путь-к-1Cv8.1CD --dir новый-каталог --configuration имя --version версия --scope модуль [--scope модуль] [--designer путь-к-1cv8.exe] [--user имя] [--include-text [--allow-edits [--allow-build] [--allow-database-update]]] [--allow-extensions] [--allow-restore] [--suite id:kind[:context]=путь-к-доверенному.exe] [--timeout-seconds 1800]
+  1c-mcp dev-pin-parent --config developer.json --form имя-формы [--revoke]
+  1c-mcp dev-pin-extension --config developer.json --name имя [--uuid UUID --sha256 хеш-выгрузки | --revoke]
+  1c-mcp dev-pin-suite --config developer.json --id имя [--kind вид --exe путь --sha256 хеш --context контекст | --revoke]
+  1c-mcp dev-tidy --config developer.json
+  1c-mcp dev-recover --config developer.json --request UUID --image-sha256 контрольная-сумма
+  1c-mcp dev-debug --config developer.json [--managed-application] [--startup параметр] [--lease-seconds 60] [--hidden]
+  1c-mcp dev-init [--personal [--allow-debug]] --target имя --source путь-к-1Cv8.1CD --dir новый-каталог --configuration имя --version версия --scope модуль [--scope модуль] [--designer путь-к-1cv8.exe] [--user имя] [--include-text [--allow-edits [--allow-build] [--allow-database-update]]] [--allow-extensions] [--allow-restore] [--allow-extension-update имя:uuid:sha256] [--suite id:kind[:context]=путь-к-доверенному.exe] [--timeout-seconds 1800]
   1c-mcp dev-approve --config путь-к-developer.json --job job_UUID --sha256 хеш [--suite имя]
   1c-mcp dev-export --config путь-к-developer.json --artifact artifact_UUID --sha256 хеш --out новый-файл
   1c-mcp doctor --developer --config абсолютный-путь-к-developer.json
@@ -103,8 +109,98 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		}
 		fmt.Fprintln(out, "Однократное разрешение сохранено для", *job, *sha)
 		return nil
+	case "dev-pin-parent":
+		path := flags.String("config", "", "")
+		form := flags.String("form", "", "")
+		revoke := flags.Bool("revoke", false, "")
+		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *path == "" || *form == "" {
+			return bad
+		}
+		if f := developer.PinParent(*path, *form, *revoke); f != nil {
+			return f
+		}
+		fmt.Fprintln(out, "Обновлено разрешение на проверку наследуемых команд", *form)
+		return nil
+	case "dev-pin-extension":
+		path := flags.String("config", "", "")
+		var g developer.ExtensionUpdateGrant
+		flags.StringVar(&g.Name, "name", "", "")
+		flags.StringVar(&g.UUID, "uuid", "", "")
+		flags.StringVar(&g.SourceSHA, "sha256", "", "")
+		revoke := flags.Bool("revoke", false, "")
+		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *path == "" || g.Name == "" {
+			return bad
+		}
+		if !*revoke && g.UUID == "" && g.SourceSHA == "" {
+			actual, f := developer.ExtensionIdentity(ctx, *path, g.Name)
+			if f != nil {
+				return f
+			}
+			fmt.Fprintln(out, actual.Name, actual.UUID, actual.SourceSHA)
+			return nil
+		}
+		if f := developer.PinExtension(*path, g, *revoke); f != nil {
+			return f
+		}
+		fmt.Fprintln(out, "Обновлены разрешения расширения", g.Name)
+		return nil
+	case "dev-pin-suite":
+		path := flags.String("config", "", "")
+		var s developer.Suite
+		flags.StringVar(&s.ID, "id", "", "")
+		flags.StringVar(&s.Kind, "kind", "", "")
+		flags.StringVar(&s.Context, "context", "", "")
+		flags.StringVar(&s.Exe, "exe", "", "")
+		flags.StringVar(&s.SHA, "sha256", "", "")
+		revoke := flags.Bool("revoke", false, "")
+		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *path == "" || s.ID == "" {
+			return bad
+		}
+		if f := developer.PinSuite(ctx, *path, s, *revoke); f != nil {
+			return f
+		}
+		fmt.Fprintln(out, "Обновлены разрешения набора", s.ID)
+		return nil
+	case "dev-tidy":
+		path := flags.String("config", "", "")
+		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *path == "" {
+			return bad
+		}
+		n, f := developer.Tidy(ctx, *path)
+		fmt.Fprintf(out, "Освобождено %d байт. Именованные точки сохранены.\n", n)
+		if f != nil {
+			return f
+		}
+		return nil
+	case "dev-recover":
+		path := flags.String("config", "", "")
+		request := flags.String("request", "", "")
+		digest := flags.String("image-sha256", "", "")
+		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *path == "" {
+			return bad
+		}
+		if f := developer.Recover(ctx, *path, *request, *digest); f != nil {
+			return f
+		}
+		return nil
+	case "dev-debug":
+		path := flags.String("config", "", "")
+		var opt developer.DebugOptions
+		flags.BoolVar(&opt.Managed, "managed-application", false, "")
+		flags.BoolVar(&opt.Hidden, "hidden", false, "")
+		flags.StringVar(&opt.Startup, "startup", "", "")
+		flags.IntVar(&opt.Lease, "lease-seconds", 60, "")
+		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *path == "" {
+			return bad
+		}
+		if f := developer.DebugHost(ctx, *path, opt, out); f != nil {
+			return f
+		}
+		return nil
 	case "dev-init":
 		var opt developer.Options
+		flags.BoolVar(&opt.Personal, "personal", false, "")
+		flags.BoolVar(&opt.AllowDebug, "allow-debug", false, "")
 		flags.StringVar(&opt.Target, "target", "", "")
 		flags.StringVar(&opt.Source, "source", "", "")
 		flags.StringVar(&opt.Dir, "dir", "", "")
@@ -117,6 +213,15 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		flags.BoolVar(&opt.AllowDatabaseUpdate, "allow-database-update", false, "")
 		flags.BoolVar(&opt.AllowExtensions, "allow-extensions", false, "")
 		flags.BoolVar(&opt.AllowRestore, "allow-restore", false, "")
+		flags.Func("allow-extension-update", "", func(value string) error {
+			parts := strings.Split(value, ":")
+			if len(parts) != 3 {
+				return bad
+			}
+			opt.AllowExtensionUpdates = true
+			opt.ExtensionUpdates = append(opt.ExtensionUpdates, developer.ExtensionUpdateGrant{Name: parts[0], UUID: parts[1], SourceSHA: parts[2]})
+			return nil
+		})
 		flags.Func("suite", "", func(value string) error {
 			spec, path, ok := strings.Cut(value, "=")
 			if !ok || path == "" {
@@ -252,7 +357,11 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 			if err != nil {
 				return err
 			}
-			return server.Run(ctx, &sdk.StdioTransport{})
+			err = server.Run(ctx, &sdk.StdioTransport{})
+			if release := engine.Shutdown(); release != nil {
+				return release
+			}
+			return err
 		}
 		p, err := profile.Load(*config)
 		if err != nil {

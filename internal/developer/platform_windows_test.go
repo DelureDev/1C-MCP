@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -127,5 +128,36 @@ func TestDirectoryACLAndEnvironment(t *testing.T) {
 	must(t, e)
 	if acl := sd.String(); acl == "" || acl != want.String() {
 		t.Fatalf("unexpected access control: %s, expected %s", acl, want.String())
+	}
+}
+
+func TestLocalDebugProxyIsProcessScoped(t *testing.T) {
+	t.Setenv("NO_PROXY", "owner.example")
+	for _, debug := range []bool{false, true} {
+		env := childEnv(debug)
+		if len(env) < 2 || env[len(env)-1] != 0 || env[len(env)-2] != 0 {
+			t.Fatal("missing environment terminator")
+		}
+		n := 0
+		for len(env) > 1 {
+			option := windows.UTF16ToString(env)
+			if strings.HasPrefix(option, "NO_PROXY=") {
+				n++
+				if option != "NO_PROXY=127.0.0.1,localhost" {
+					t.Fatal("unexpected proxy exception")
+				}
+			}
+			size, err := windows.UTF16FromString(option)
+			if err != nil {
+				t.Fatal(err)
+			}
+			env = env[len(size):]
+		}
+		if n > 1 || (n == 1) != debug {
+			t.Fatalf("debug=%t entries=%d", debug, n)
+		}
+	}
+	if os.Getenv("NO_PROXY") != "owner.example" {
+		t.Fatal("parent environment changed")
 	}
 }

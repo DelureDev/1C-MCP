@@ -11,14 +11,511 @@
     },
     {
       "name": "dev_snapshot",
-      "description": "Создать новую копию и выгрузить разрешённые формы и модули. Получить job_id. Для каждого нового задания используйте новый request_id в формате UUID v4.",
+      "description": "Выгрузить разрешённые формы и модули. В личном профиле продолжить прежнюю область, в изолированном создать отдельную. Получить job_id. Для каждого нового задания используйте новый request_id в формате UUID v4.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "target_id": {"type":"string","pattern":"^[a-z][a-z0-9_]{0,47}$"},
-          "request_id": {"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"}
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
         },
-        "required": ["target_id","request_id"],
+        "required": [
+          "target_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_workspace",
+      "description": "Сверить файл личной тестовой базы, текущую ревизию, занятое место и точки восстановления. При recovery_required передайте владельцу request_id.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          }
+        },
+        "required": [
+          "target_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_refresh",
+      "description": "Принять проверенное внешнее изменение в личной базе. Передайте из dev_workspace workspace_id, revision и фактический image_sha256 в source_sha256. Прежние планы станут недействительными.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "workspace_id": {
+            "type": "string",
+            "pattern": "^ws_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "source_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "target_id",
+          "request_id",
+          "workspace_id",
+          "revision",
+          "source_sha256"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_debug_open",
+      "description": "Подключить отладчик к отдельному локальному сеансу dev-debug, запущенному владельцем. Возвращает session_id и разрешённые модули этой ревизии.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          }
+        },
+        "required": [
+          "target_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_debug_targets",
+      "description": "Получить доступные цели отладки текущего стенда. Для выбора используйте все три идентификатора.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "debug": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "required": [
+              "session_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "target_id",
+          "debug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_debug_attach",
+      "description": "Подключить одну выбранную цель по полному набору идентификаторов. Автоматического выбора нет.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "debug": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "selection": {
+                "type": "object",
+                "properties": {
+                  "target_id": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{8}-([a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$"
+                  },
+                  "session_id": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{8}-([a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$"
+                  },
+                  "infobase_instance_id": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{8}-([a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$"
+                  }
+                },
+                "required": [
+                  "target_id",
+                  "session_id",
+                  "infobase_instance_id"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "session_id",
+              "selection"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "target_id",
+          "debug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_debug_breakpoints",
+      "description": "Установить полный список точек останова по разрешённым модулям, контрольным суммам и номерам строк с единицы. Пустой список снимает все точки.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "debug": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "breakpoints": {
+                "type": "array",
+                "maxItems": 128,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "module_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "source_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "line": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10000000
+                    }
+                  },
+                  "required": [
+                    "module_id",
+                    "source_sha256",
+                    "line"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "session_id",
+              "breakpoints"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "target_id",
+          "debug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_debug_exceptions",
+      "description": "Включить или отключить остановку на исключениях текущей цели.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "debug": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "session_id",
+              "enabled"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "target_id",
+          "debug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_debug_wait",
+      "description": "Дождаться следующего события. При остановке сохранить stop_id. Таймаут ожидания оставляет сеанс активным.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "debug": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "timeout_ms": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              }
+            },
+            "required": [
+              "session_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "target_id",
+          "debug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_debug_stack",
+      "description": "Прочитать стек в подтверждённой остановке. Номер кадра начинается с нуля.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "debug": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "stop_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "required": [
+              "session_id",
+              "stop_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "target_id",
+          "debug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_debug_locals",
+      "description": "Прочитать локальные переменные выбранного кадра. Без списка names возвращаются имена и типы. Для значений укажите конкретные имена без выражений.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "debug": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "stop_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "frame": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "names": {
+                "type": "array",
+                "maxItems": 32,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            },
+            "required": [
+              "session_id",
+              "stop_id",
+              "frame"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "target_id",
+          "debug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_debug_step",
+      "description": "Выполнить один шаг с заходом (into), без захода (over) или с выходом (out). Для новой остановки вызвать dev_debug_wait.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "debug": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "stop_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "into",
+                  "over",
+                  "out"
+                ]
+              }
+            },
+            "required": [
+              "session_id",
+              "stop_id",
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "target_id",
+          "debug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_debug_continue",
+      "description": "Продолжить текущий остановленный сеанс. Старый stop_id станет недействительным.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "debug": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "stop_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "required": [
+              "session_id",
+              "stop_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "target_id",
+          "debug"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dev_debug_detach",
+      "description": "Снять точки и остановку при ошибках, возобновить выполнение и отсоединиться от цели.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "debug": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "required": [
+              "session_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "target_id",
+          "debug"
+        ],
         "additionalProperties": false
       }
     },
@@ -28,18 +525,33 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "target_id": {"type":"string","pattern":"^[a-z][a-z0-9_]{0,47}$"},
-          "job_id": {"type":"string","pattern":"^job_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
-          "request_id": {"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"}
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "job_id": {
+            "type": "string",
+            "pattern": "^job_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
         },
-        "required": ["target_id"],
+        "required": [
+          "target_id"
+        ],
         "additionalProperties": false,
         "oneOf": [
           {
-            "required": ["job_id"]
+            "required": [
+              "job_id"
+            ]
           },
           {
-            "required": ["request_id"]
+            "required": [
+              "request_id"
+            ]
           }
         ]
       }
@@ -50,20 +562,70 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "target_id": {"type":"string","pattern":"^[a-z][a-z0-9_]{0,47}$"},
-          "job_id": {"type":"string","pattern":"^job_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
-          "file_index": {"type":"integer","minimum":0,"maximum":127},
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "job_id": {
+            "type": "string",
+            "pattern": "^job_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "file_index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 127
+          },
           "result_id": {
             "type": "string",
-            "enum": ["issues","diff","files","tests","project_file","inherited_commands"]
+            "enum": [
+              "issues",
+              "diff",
+              "files",
+              "tests",
+              "project_file",
+              "inherited_commands"
+            ]
           },
-          "offset": {"type":"integer","minimum":0,"maximum":1000000},
-          "limit": {"type":"integer","minimum":1,"maximum":50}
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
         },
-        "required": ["target_id","job_id","result_id"],
-        "if": {"properties":{"result_id":{"const":"project_file"}}},
-        "then": {"required":["file_index"],"not":{"required":["limit"]}},
-        "else": {"not":{"required":["file_index"]}},
+        "required": [
+          "target_id",
+          "job_id",
+          "result_id"
+        ],
+        "if": {
+          "properties": {
+            "result_id": {
+              "const": "project_file"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "file_index"
+          ],
+          "not": {
+            "required": [
+              "limit"
+            ]
+          }
+        },
+        "else": {
+          "not": {
+            "required": [
+              "file_index"
+            ]
+          }
+        },
         "additionalProperties": false
       }
     },
@@ -73,28 +635,73 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "target_id": {"type":"string","pattern":"^[a-z][a-z0-9_]{0,47}$"},
-          "workspace_id": {"type":"string","pattern":"^ws_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
-          "revision": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "workspace_id": {
+            "type": "string",
+            "pattern": "^ws_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
           "view": {
             "type": "string",
-            "enum": ["summary","symbols","events","procedure","metadata"]
+            "enum": [
+              "summary",
+              "symbols",
+              "events",
+              "procedure",
+              "metadata"
+            ]
           },
-          "module_id": {"type":"string","minLength":1,"maxLength":520,"pattern":"^[^/:\\\\\\s]+$"},
-          "procedure": {"type":"string","minLength":1,"maxLength":128},
-          "filter": {"type":"string","minLength":1,"maxLength":128},
-          "only_unbound": {"type":"boolean"},
-          "offset": {"type":"integer","minimum":0,"maximum":1000000},
-          "limit": {"type":"integer","minimum":1,"maximum":50}
+          "module_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 520,
+            "pattern": "^[^/:\\\\\\s]+$"
+          },
+          "procedure": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "filter": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "only_unbound": {
+            "type": "boolean"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
         },
-        "required": ["target_id","workspace_id","revision","view"],
+        "required": [
+          "target_id",
+          "workspace_id",
+          "revision",
+          "view"
+        ],
         "additionalProperties": false,
         "oneOf": [
           {
             "properties": {
               "view": {
                 "type": "string",
-                "enum": ["summary"]
+                "enum": [
+                  "summary"
+                ]
               }
             }
           },
@@ -102,45 +709,77 @@
             "properties": {
               "view": {
                 "type": "string",
-                "enum": ["symbols","events","metadata"]
+                "enum": [
+                  "symbols",
+                  "events",
+                  "metadata"
+                ]
               }
             },
-            "required": ["module_id"]
+            "required": [
+              "module_id"
+            ]
           },
           {
             "properties": {
               "view": {
                 "type": "string",
-                "enum": ["procedure"]
+                "enum": [
+                  "procedure"
+                ]
               }
             },
-            "required": ["module_id","procedure"]
+            "required": [
+              "module_id",
+              "procedure"
+            ]
           }
         ]
       }
     },
     {
       "name": "dev_check",
-      "description": "Запустить штатные проверки 1С на новой копии ревизии. configuration проверяет обработчики, modules проверяет синтаксис в трёх контекстах. Запросить dev_status.",
+      "description": "Запустить штатные проверки 1С в тестовой базе профиля ревизии. configuration проверяет обработчики, modules проверяет синтаксис в трёх контекстах. Запросить dev_status.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "target_id": {"type":"string","pattern":"^[a-z][a-z0-9_]{0,47}$"},
-          "workspace_id": {"type":"string","pattern":"^ws_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
-          "revision": {"type":"string","pattern":"^[a-f0-9]{64}$"},
-          "request_id": {"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "workspace_id": {
+            "type": "string",
+            "pattern": "^ws_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
           "checks": {
             "type": "array",
             "items": {
               "type": "string",
-              "enum": ["configuration","modules"]
+              "enum": [
+                "configuration",
+                "modules"
+              ]
             },
             "minItems": 1,
             "maxItems": 2,
             "uniqueItems": true
           }
         },
-        "required": ["target_id","workspace_id","revision","request_id","checks"],
+        "required": [
+          "target_id",
+          "workspace_id",
+          "revision",
+          "request_id",
+          "checks"
+        ],
         "additionalProperties": false
       }
     },
@@ -150,10 +789,22 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "target_id": {"type":"string","pattern":"^[a-z][a-z0-9_]{0,47}$"},
-          "workspace_id": {"type":"string","pattern":"^ws_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
-          "revision": {"type":"string","pattern":"^[a-f0-9]{64}$"},
-          "request_id": {"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "workspace_id": {
+            "type": "string",
+            "pattern": "^ws_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
           "edits": {
             "type": "array",
             "minItems": 1,
@@ -165,14 +816,38 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "enum": ["replace_procedure"]
+                      "enum": [
+                        "replace_procedure"
+                      ]
                     },
-                    "module_id": {"type":"string","minLength":1,"maxLength":520,"pattern":"^[^/:\\\\\\s]+$"},
-                    "procedure": {"type":"string","minLength":1,"maxLength":128},
-                    "expected_sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
-                    "new_text": {"type":"string","minLength":1,"maxLength":32768}
+                    "module_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 520,
+                      "pattern": "^[^/:\\\\\\s]+$"
+                    },
+                    "procedure": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "expected_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "new_text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32768
+                    }
                   },
-                  "required": ["kind","module_id","procedure","expected_sha256","new_text"],
+                  "required": [
+                    "kind",
+                    "module_id",
+                    "procedure",
+                    "expected_sha256",
+                    "new_text"
+                  ],
                   "additionalProperties": false
                 },
                 {
@@ -180,21 +855,51 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "enum": ["set_event"]
+                      "enum": [
+                        "set_event"
+                      ]
                     },
-                    "module_id": {"type":"string","minLength":1,"maxLength":520,"pattern":"^[^/:\\\\\\s]+$"},
-                    "event_id": {"type":"string","pattern":"^ev_[a-f0-9]{24}$"},
-                    "expected_handler": {"type":"string","minLength":1,"maxLength":128},
-                    "handler": {"type":"string","minLength":1,"maxLength":128}
+                    "module_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 520,
+                      "pattern": "^[^/:\\\\\\s]+$"
+                    },
+                    "event_id": {
+                      "type": "string",
+                      "pattern": "^ev_[a-f0-9]{24}$"
+                    },
+                    "expected_handler": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "handler": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
                   },
-                  "required": ["kind","module_id","event_id","expected_handler","handler"],
+                  "required": [
+                    "kind",
+                    "module_id",
+                    "event_id",
+                    "expected_handler",
+                    "handler"
+                  ],
                   "additionalProperties": false
                 }
               ]
             }
           }
         },
-        "required": ["target_id","workspace_id","revision","request_id","edits"],
+        "required": [
+          "target_id",
+          "workspace_id",
+          "revision",
+          "request_id",
+          "edits"
+        ],
         "additionalProperties": false
       }
     },
@@ -204,14 +909,39 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "target_id": {"type":"string","pattern":"^[a-z][a-z0-9_]{0,47}$"},
-          "workspace_id": {"type":"string","pattern":"^ws_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
-          "revision": {"type":"string","pattern":"^[a-f0-9]{64}$"},
-          "request_id": {"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
-          "plan_id": {"type":"string","pattern":"^plan_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
-          "plan_hash": {"type":"string","pattern":"^[a-f0-9]{64}$"}
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "workspace_id": {
+            "type": "string",
+            "pattern": "^ws_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "plan_id": {
+            "type": "string",
+            "pattern": "^plan_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "plan_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
         },
-        "required": ["target_id","workspace_id","revision","request_id","plan_id","plan_hash"],
+        "required": [
+          "target_id",
+          "workspace_id",
+          "revision",
+          "request_id",
+          "plan_id",
+          "plan_hash"
+        ],
         "additionalProperties": false
       }
     },
@@ -283,6 +1013,44 @@
       }
     },
     {
+      "name": "dev_extension_snapshot",
+      "description": "Выгрузить ранее разрешённое расширение по точному имени из pinned_extensions. Проверить идентичность UUID и SHA-256. Читайте files и project_file через dev_result, затем передайте полный изменённый набор в dev_project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "workspace_id": {
+            "type": "string",
+            "pattern": "^ws_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "extension_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "target_id",
+          "workspace_id",
+          "revision",
+          "request_id",
+          "extension_name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "dev_build",
       "description": "Собрать сохранённый проект на временной копии, выгрузить бинарник обратно и сравнить исходники. CFE дополнительно проходит проверку модулей и применимости. Результат built не подтверждает работу в клиенте. Проверьте манифест files.",
       "inputSchema": {
@@ -326,7 +1094,7 @@
     },
     {
       "name": "dev_test",
-      "description": "Запустить зарегистрированный владельцем набор на одноразовой копии текущей ревизии. Для EPF и ERF передать ID и SHA-256 сборки после локального разрешения. Для конфигурации и установленного CFE достаточно suite_id. Сверить verdict и измерения dev_result с tests.",
+      "description": "Запустить зарегистрированный владельцем набор в изолированной среде текущей ревизии с возвратом состояния. Для EPF и ERF передать ID и SHA-256 сборки после локального разрешения. Для конфигурации и установленного CFE достаточно suite_id. Сверить verdict и измерения dev_result с tests.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -394,6 +1162,43 @@
       }
     },
     {
+      "name": "dev_compare_tests",
+      "description": "Сравнить завершённые запуски одного набора в рабочей области. baseline_job_id — до изменения, job_id — после. Итог и счётчики учитывают все страницы. Пропущенные проверки и смена ожидаемых значений не считаются исправлениями.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "baseline_job_id": {
+            "type": "string",
+            "pattern": "^job_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "job_id": {
+            "type": "string",
+            "pattern": "^job_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "target_id",
+          "baseline_job_id",
+          "job_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "dev_backup",
       "description": "До правок сохранить закрытый образ текущей ревизии. Проверить хеш, пробное восстановление и обратную выгрузку. Сохранить backup_id для последующего применения или отката.",
       "inputSchema": {
@@ -427,7 +1232,7 @@
     },
     {
       "name": "dev_prepare_apply",
-      "description": "Подготовить одну операцию над изолированной копией. Для configuration нужны резерв до dev_stage и успешный dev_check обоих видов. Для cfe нужны резерв и сборка этой ревизии. Для restore нужны резерв текущей ревизии и restore_id прежнего резерва. Передать владельцу job_id и approval_sha256 для локального dev-approve.",
+      "description": "Подготовить одну операцию над изолированной копией. Для configuration нужны резерв до dev_stage и успешный dev_check обоих видов. Для cfe нужны резерв и сборка этой ревизии. Для restore нужны резерв текущей ревизии и restore_id прежнего резерва. При отмене неопубликованных правок в личном профиле укажите в обоих полях проверенную точку до dev_stage. Передать владельцу job_id и approval_sha256 для локального dev-approve.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -574,7 +1379,7 @@
     },
     {
       "name": "dev_apply",
-      "description": "После разрешения владельца применить подготовленное обновление конфигурации или расширения на новой копии. Проверить новую ревизию и вызвать dev_test. При обрыве получить статус исходного request_id. Не повторять при unknown.",
+      "description": "После разрешения владельца применить подготовленное обновление конфигурации или расширения в тестовой базе профиля. Проверить новую ревизию и вызвать dev_test. При обрыве получить статус исходного request_id. Не повторять при unknown.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -616,7 +1421,7 @@
     },
     {
       "name": "dev_restore",
-      "description": "После разрешения владельца восстановить проверенный резерв в новой ревизии. Предыдущий образ остаётся доступен локально. Подтвердить поведение через dev_test. При обрыве сверить исходный request_id.",
+      "description": "После разрешения владельца восстановить проверенный резерв в новой ревизии. Для личной базы используйте подтверждённую точку восстановления. Подтвердить поведение через dev_test. При обрыве сверить исходный request_id.",
       "inputSchema": {
         "type": "object",
         "properties": {

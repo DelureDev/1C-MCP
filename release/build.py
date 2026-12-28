@@ -18,6 +18,7 @@ STANDARD = "OneCMCP.cfe"
 DOCS = ("START.md", "README.md", "RELEASE_NOTES.md", "LICENSE", "CHANGELOG.md", "SECURITY.md", "VERSION",
         "docs/clients.md", "docs/1c.md", "docs/build.md", "docs/example.md", "docs/queries.md",
         "docs/reports.md", "docs/sources.md", "docs/tools.md", "docs/write.md", "docs/developer.md",
+        "docs/personal.md", "docs/debugger.md", "docs/roadmap.md",
         "contracts/mcp-developer-v1.json",
         "contracts/mcp-tools-v1.json", "contracts/onec-http-v1.openapi.yaml",
         "onec/iis/default.vrd.template", "onec/New-LocalStand.ps1", "onec/Connect-LocalStand.ps1")
@@ -93,7 +94,7 @@ def check_catalog(target):
     names = [entry["name"] for entry in dev["tools"]]
     text = (target / "docs/developer.md").read_text(encoding="utf-8")
     listed = re.findall(r"^\| `(dev_[a-z_]+)` \|", text, re.M)
-    require(len(names) == len(set(names)) == 15 and sorted(listed) == sorted(names)
+    require(len(names) == len(set(names)) == 30 and sorted(listed) == sorted(names)
             and not set(names).intersection(tools), "Incorrect or mixed developer tool guide")
 
 

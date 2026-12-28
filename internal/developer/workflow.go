@@ -2,8 +2,6 @@ package developer
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -42,6 +40,11 @@ func (e *Engine) stage(ctx context.Context, j *record, in Input, h head, before 
 	if f != nil || r.Candidate != treeDigest(next) || hashJSON(changes) != hashJSON(r.Changes) {
 		return stale
 	}
+	if e.c.Personal && !h.Staged {
+		if b, f := e.pointForRevision(ctx, h); f != nil || b.Backup == "" {
+			return backupRequired
+		}
+	}
 	j.Plan = r.Plan
 	d, f := e.clone(ctx, j, h)
 	if f != nil {
@@ -49,7 +52,7 @@ func (e *Engine) stage(ctx context.Context, j *record, in Input, h head, before 
 	}
 	defer func() {
 		if j.Effect == "scratch_only" {
-			discardImage(d.root)
+			e.discardWork(d.root)
 		}
 	}()
 	files, f := writeDelta(d.root, e.c.Scopes, before, next)
@@ -70,12 +73,17 @@ func (e *Engine) stage(ctx context.Context, j *record, in Input, h head, before 
 }
 func (e *Engine) execute(ctx context.Context, j *record, in Input) *fault {
 	if j.Operation == "dev_snapshot" {
+		if e.c.Personal {
+			if done, f := e.resume(ctx, j); done || f != nil {
+				return f
+			}
+		}
 		d, f := e.clone(ctx, j, head{})
 		if f != nil {
 			return f
 		}
 		if f = e.publish(ctx, j, d, head{}, nil); f != nil {
-			discardImage(d.root)
+			e.discardWork(d.root)
 		}
 		return f
 	}
@@ -86,7 +94,15 @@ func (e *Engine) execute(ctx context.Context, j *record, in Input) *fault {
 	if f != nil {
 		return f
 	}
+	if j.Operation == "dev_refresh" {
+		return e.refresh(ctx, j, h, in.SourceSHA)
+	}
+	if f := e.ensureImage(ctx, h); f != nil {
+		return f
+	}
 	switch j.Operation {
+	case "dev_debug_host":
+		return e.startHost(ctx, j, h, t)
 	case "dev_plan":
 		return e.plan(j, t, in.Edits)
 	case "dev_backup":
@@ -97,6 +113,8 @@ func (e *Engine) execute(ctx context.Context, j *record, in Input) *fault {
 		return e.apply(ctx, j, in, h, t)
 	case "dev_test":
 		return e.runSuite(ctx, j, in, h)
+	case "dev_extension_snapshot", "dev_extension_identity":
+		return e.inspectExtension(ctx, j, in, h)
 	case "dev_project":
 		return e.project(j, in)
 	case "dev_build":
@@ -108,11 +126,7 @@ func (e *Engine) execute(ctx context.Context, j *record, in Input) *fault {
 		if f != nil {
 			return f
 		}
-		defer func() {
-			if validDir(filepath.Join(d.root, "base")) {
-				_ = os.Remove(image(d.root))
-			}
-		}()
+		defer e.discardWork(d.root)
 		for _, kind := range in.Checks {
 			if f = e.native(ctx, d, j, kind, kind, nil); f != nil {
 				return f

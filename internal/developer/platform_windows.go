@@ -48,7 +48,10 @@ func Discover(path string) (Platform, *fault) {
 }
 
 func identify(path string) (Platform, *fault) {
-	if !local(path) || !strings.EqualFold(filepath.Base(path), "1cv8.exe") {
+	return identifyBinary(path, "1cv8.exe")
+}
+func identifyBinary(path, name string) (Platform, *fault) {
+	if !local(path) || !strings.EqualFold(filepath.Base(path), name) {
 		return Platform{}, platformMissing
 	}
 	f, e := inputFile(path, true)
@@ -64,7 +67,7 @@ func identify(path string) (Platform, *fault) {
 	if image.Machine != pe.IMAGE_FILE_MACHINE_AMD64 {
 		return Platform{}, platformMissing
 	}
-	version := fileVersion(path)
+	version := binaryVersion(path, name)
 	if !buildVersion.MatchString(version) || !signedExecutable(path) {
 		return Platform{}, platformMissing
 	}
@@ -75,7 +78,8 @@ func identify(path string) (Platform, *fault) {
 	return Platform{Exe: path, Version: version, SHA: hash}, nil
 }
 
-func fileVersion(path string) string {
+func fileVersion(path string) string { return binaryVersion(path, "1cv8.exe") }
+func binaryVersion(path, name string) string {
 	n, e := windows.GetFileVersionInfoSize(path, nil)
 	if e != nil || n == 0 || n > 4<<20 {
 		return ""
@@ -99,7 +103,7 @@ func fileVersion(path string) string {
 	key := fmt.Sprintf(`\StringFileInfo\%04x%04x\OriginalFilename`, pair[0], pair[1])
 	var original *uint16
 	if windows.VerQueryValue(base, key, unsafe.Pointer(&original), &size) != nil || original == nil || size == 0 || size > 256 ||
-		!strings.EqualFold(windows.UTF16ToString(unsafe.Slice(original, size)), "1cv8.exe") {
+		!strings.EqualFold(windows.UTF16ToString(unsafe.Slice(original, size)), name) {
 		return ""
 	}
 	return fmt.Sprintf("%d.%d.%d.%d", v.FileVersionMS>>16, v.FileVersionMS&65535, v.FileVersionLS>>16, v.FileVersionLS&65535)
@@ -123,10 +127,19 @@ func signedExecutable(path string) bool {
 	return e == nil && closeErr == nil
 }
 
-func childEnv() []uint16 {
+func childEnv(localDebug bool) []uint16 {
 	var env []uint16
-	for _, k := range strings.Fields("APPDATA COMMONPROGRAMFILES COMPUTERNAME HOMEDRIVE HOMEPATH LOCALAPPDATA NUMBER_OF_PROCESSORS PROCESSOR_ARCHITECTURE PROGRAMDATA PROGRAMFILES SYSTEMDRIVE SYSTEMROOT TEMP TMP USERDOMAIN USERNAME USERPROFILE WINDIR") {
-		if v := os.Getenv(k); v != "" {
+	for _, k := range strings.Fields("APPDATA COMMONPROGRAMFILES COMPUTERNAME HOMEDRIVE HOMEPATH LOCALAPPDATA NO_PROXY NUMBER_OF_PROCESSORS PROCESSOR_ARCHITECTURE PROGRAMDATA PROGRAMFILES SYSTEMDRIVE SYSTEMROOT TEMP TMP USERDOMAIN USERNAME USERPROFILE WINDIR") {
+		// 1C may route the local DebuggerURL through the user's Internet
+		// proxy. Only this test process gets an exception for its own broker.
+		v := os.Getenv(k)
+		if k == "NO_PROXY" {
+			if !localDebug {
+				continue
+			}
+			v = "127.0.0.1,localhost"
+		}
+		if v != "" {
 			raw, err := windows.UTF16FromString(k + "=" + v)
 			if err == nil {
 				env = append(env, raw...)
@@ -136,9 +149,30 @@ func childEnv() []uint16 {
 	return append(env, 0)
 }
 
+func localCommandLine(exe string, args []string) string {
+	if !strings.EqualFold(filepath.Base(exe), "1cv8c.exe") || len(args) < 7 ||
+		args[0] != "/F" || args[5] != "/DEBUGGERURL" || strings.ContainsAny(args[1]+args[6], "\"\r\n") {
+		return windows.ComposeCommandLine(append([]string{exe}, args...))
+	}
+	// 1C parses /F"path" and a quoted HTTP URL itself. Both values are
+	// calculated locally, never supplied by a debug client.
+	return windows.ComposeCommandLine([]string{exe}) + ` /F"` + args[1] + `" ` +
+		windows.ComposeCommandLine(args[2:6]) + ` "` + args[6] + `" ` + strings.Join(mapEscaped(args[7:]), " ")
+}
+func mapEscaped(args []string) []string {
+	escaped := make([]string, len(args))
+	for k, arg := range args {
+		escaped[k] = windows.EscapeArg(arg)
+	}
+	return escaped
+}
+
 // Never pass through a shell. Start suspended to avoid a race in which the
 // child creates another process before it is assigned to the kill-on-close job.
 func runProcess(ctx context.Context, exe string, args []string, cwd string) (int, error) {
+	return runLocalProcess(ctx, exe, args, cwd, false)
+}
+func runLocalProcess(ctx context.Context, exe string, args []string, cwd string, visible bool) (int, error) {
 	if ctx.Err() != nil {
 		return -1, ctx.Err()
 	}
@@ -150,7 +184,7 @@ func runProcess(ctx context.Context, exe string, args []string, cwd string) (int
 	if e != nil {
 		return -1, e
 	}
-	cmd, e := windows.UTF16PtrFromString(windows.ComposeCommandLine(append([]string{exe}, args...)))
+	cmd, e := windows.UTF16PtrFromString(localCommandLine(exe, args))
 	if e != nil {
 		return -1, e
 	}
@@ -165,8 +199,11 @@ func runProcess(ctx context.Context, exe string, args []string, cwd string) (int
 		return -1, e
 	}
 	start := windows.StartupInfo{Cb: uint32(unsafe.Sizeof(windows.StartupInfo{})), Flags: windows.STARTF_USESHOWWINDOW, ShowWindow: windows.SW_HIDE}
+	if visible {
+		start.ShowWindow = windows.SW_SHOWNORMAL
+	}
 	var child windows.ProcessInformation
-	env := childEnv()
+	env := childEnv(strings.EqualFold(filepath.Base(exe), "1cv8c.exe") && len(args) > 6 && args[2] == "/DEBUG" && args[5] == "/DEBUGGERURL" && strings.HasPrefix(args[6], "http://127.0.0.1:"))
 	flags := uint32(windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW | windows.CREATE_UNICODE_ENVIRONMENT)
 	if e = windows.CreateProcess(app, cmd, nil, nil, false, flags, &env[0], dir, &start, &child); e != nil {
 		return -1, e

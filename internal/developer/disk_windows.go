@@ -108,3 +108,32 @@ func tryLock(root string) (*os.File, error) {
 	}
 	return fileHandle(filepath.Join(root, "writer.lock"), windows.GENERIC_READ|windows.GENERIC_WRITE, 0, windows.OPEN_ALWAYS)
 }
+
+func editImageFile(path string) (*os.File, error) {
+	return fileHandle(path, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, windows.OPEN_EXISTING)
+}
+func renameImage(from, to string) error {
+	a, err := windows.UTF16PtrFromString(from)
+	if err != nil {
+		return err
+	}
+	b, err := windows.UTF16PtrFromString(to)
+	if err != nil {
+		return err
+	}
+	// No replacement and no cross-volume fallback copying.
+	return windows.MoveFileEx(a, b, windows.MOVEFILE_WRITE_THROUGH)
+}
+
+// Deny writes, replacement and deletion from validation until disposition.
+// Mark this exact handle, never remove a newly resolved path after hashing.
+func claimDisposable(path string) (*os.File, error) {
+	if !local(path) || !validDir(filepath.Dir(path)) {
+		return nil, denied
+	}
+	return fileHandle(path, windows.GENERIC_READ|windows.DELETE, 0, windows.OPEN_EXISTING)
+}
+func removeClaimed(file *os.File) error {
+	remove := byte(1)
+	return windows.SetFileInformationByHandle(windows.Handle(file.Fd()), windows.FileDispositionInfo, &remove, 1)
+}

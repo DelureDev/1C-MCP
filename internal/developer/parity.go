@@ -9,7 +9,7 @@ import (
 // Designer exports the main configuration. A test executes the database
 // configuration. A closed file may still contain pending Designer changes.
 func (c config) needsParity() bool {
-	return c.AllowDatabaseUpdate || c.AllowRestore || c.AllowExtensions || len(c.Suites) != 0
+	return c.Personal || c.AllowDatabaseUpdate || c.AllowRestore || c.AllowExtensions || len(c.Suites) != 0
 }
 
 var databaseMismatch = &fault{Code: "DATABASE_CONFIG_MISMATCH", Message: "Основная конфигурация отличается от конфигурации БД. Для тестов или применения нужен закрытый образ без отложенных изменений. Автоматического обновления нет."}
