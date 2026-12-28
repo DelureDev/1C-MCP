@@ -36,7 +36,7 @@ func TestNativeDebugAddressEncoding(t *testing.T) {
 	}
 }
 func TestManagedModuleBoundToRevisionAndExplicitOptIn(t *testing.T) {
-	e := &Engine{c: config{Root: t.TempDir()}}
+	e := &Engine{c: config{Root: fixtureDir(t)}}
 	h := head{Request: "case"}
 	path := filepath.Join(e.workDir(h.Request), "src", filepath.FromSlash(managedPath))
 	must(t, os.MkdirAll(filepath.Dir(path), 0700))
