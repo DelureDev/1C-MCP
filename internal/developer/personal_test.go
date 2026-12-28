@@ -195,3 +195,70 @@ func TestPersonalDiscardOnlyOwnUnappliedStage(t *testing.T) {
 	}
 	requireOne(t, e, b.BackupSHA)
 }
+
+// Recreate the window after publishing the durable receipt and before
+// removing its pending marker. No scheduler timing is required.
+func TestPersonalTerminalReceiptHandoff(t *testing.T) {
+	owner := personalFixture(t, nil)
+	s := task(t, owner, "dev_snapshot", Input{})
+	in := fromJob(s)
+	in.Request = domain.CallID()
+	b := task(t, owner, "dev_backup", in)
+	owner.wg.Wait()
+	reader := reopen(t, owner.path, personalDesigner)
+	lock, err := tryLock(owner.c.Root)
+	must(t, err)
+	defer lock.Close()
+	name := filepath.Join(owner.c.Root, "pending.json")
+	must(t, writeRecord(name, b.Request))
+	for _, j := range []Status{
+		call[Status](t, reader, "dev_status", Input{Job: b.Job}),
+		call[Status](t, reader, "dev_backup", in),
+	} {
+		if j.Job != b.Job || j.State != "running" || j.Phase != "finalizing" || j.Operation != "dev_backup" ||
+			j.Backup != "" || j.Error != nil || j.Verdict != "not_run" || len(j.Results) != 0 {
+			t.Fatalf("premature receipt or incorrect replay: %+v", j)
+		}
+	}
+	changed := in
+	changed.Revision = digestOf("different request")
+	wantFault(t, reader, "dev_backup", changed, conflict)
+	if old := call[Status](t, reader, "dev_status", Input{Job: s.Job}); old.State != "completed" || old.Revision != s.Revision {
+		t.Fatal("unrelated receipt hidden", old)
+	}
+	if _, err := os.Stat(name); err != nil {
+		t.Fatal("reader removed the active marker", err)
+	}
+	// The receipt must also stay private between moving pending.json and
+	// closing the writer handle, even if the worker is descheduled here.
+	if f := owner.finishPending(b.Request); f != nil {
+		t.Fatal(f)
+	}
+	if _, err := os.Lstat(name); !os.IsNotExist(err) {
+		t.Fatal("pending not handed off", err)
+	}
+	if _, err := os.Lstat(owner.finishingPath(b.Request)); err != nil {
+		t.Fatal("missing handoff marker", err)
+	}
+	for _, j := range []Status{
+		call[Status](t, reader, "dev_status", Input{Job: b.Job}),
+		call[Status](t, reader, "dev_backup", in),
+	} {
+		if j.State != "running" || j.Phase != "finalizing" || j.Backup != "" {
+			t.Fatalf("early publication after move: %+v", j)
+		}
+	}
+	must(t, lock.Close())
+	// A crash can also leave just the final receipt and marker behind.
+	after := call[Status](t, reader, "dev_status", Input{Job: b.Job})
+	if after.State != "completed" || after.Backup != b.Backup || after.Request != b.Request {
+		t.Fatal("receipt lost after owner exited", after)
+	}
+	if _, err := os.Lstat(owner.finishingPath(b.Request)); !os.IsNotExist(err) {
+		t.Fatal("stale handoff marker", err)
+	}
+	again := task(t, reader, "dev_backup", fromJob(s))
+	if again.Effect != "backup_reused" || again.Backup != b.Backup || len(again.Steps) != 0 {
+		t.Fatal("extra backup or extra operation", again)
+	}
+}

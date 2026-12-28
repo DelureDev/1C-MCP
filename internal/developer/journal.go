@@ -67,10 +67,49 @@ func (e *Engine) read(id string) (record, *fault) {
 	return j, nil
 }
 
+func (e *Engine) finishingPath(id string) string {
+	return filepath.Join(e.c.Root, ".finishing-"+id)
+}
+
+// A worker first makes the outcome durable, then updates last-job and
+// reconciles pending.json while it still owns the profile. A caller must
+// not start the next operation on the strength of the first write alone.
+// Only mask the current request while a writer is present. If the owner
+// died after the durable write, keep the receipt visible for recovery.
+func (e *Engine) visibleReceipt(j record) record {
+	if j.State == "running" {
+		return j
+	}
+	raw, err := readSmall(filepath.Join(e.c.Root, "pending.json"), 256)
+	var pending string
+	if err == nil && json.Unmarshal(raw, &pending) == nil {
+		if pending != j.Request {
+			return j
+		}
+	} else if _, err := os.Lstat(e.finishingPath(j.Request)); os.IsNotExist(err) {
+		return j
+	}
+	if lock, err := tryLock(e.c.Root); err == nil {
+		defer lock.Close()
+		// If another process already released the lock, a leftover marker
+		// is harmless. Only remove the file bound to this exact request.
+		e.removeFinishing(j.Request)
+		return j
+	}
+	j.Status = Status{
+		Job: j.Job, Request: j.Request, Operation: j.Operation, State: "running",
+		Phase: "finalizing", Verdict: "not_run", Bindings: "not_run", Effect: "unknown",
+	}
+	return j
+}
+
 func (e *Engine) status(id string) (record, *fault) {
 	j, f := e.read(id)
-	if f != nil || j.State != "running" {
-		return j, f
+	if f != nil {
+		return record{}, f
+	}
+	if j.State != "running" {
+		return e.visibleReceipt(j), nil
 	}
 	lock, err := tryLock(e.c.Root)
 	if err != nil {
@@ -107,13 +146,26 @@ func (e *Engine) readIdle(id string) (record, *fault) {
 // A running job without a writer is never restarted. Only the lock holder
 // reconciles it. A stage may have reached Designer or published its head.
 func (e *Engine) recoverPending() *fault {
+	return e.finishPending("")
+}
+
+// While publishing, move the marker to a request-specific name before
+// releasing the writer. Recovery already owns the lock of a stopped writer
+// and can remove its pending marker directly.
+func (e *Engine) finishPending(finishing string) *fault {
 	name := filepath.Join(e.c.Root, "pending.json")
 	if _, err := os.Lstat(name); os.IsNotExist(err) {
+		if finishing != "" {
+			return incomplete
+		}
 		return nil
 	}
 	b, err := readSmall(name, 256)
 	var id string
 	if err != nil || json.Unmarshal(b, &id) != nil || !requestID.MatchString(id) {
+		return incomplete
+	}
+	if finishing != "" && finishing != id {
 		return incomplete
 	}
 	j, f := e.read(id)
@@ -137,10 +189,26 @@ func (e *Engine) recoverPending() *fault {
 			return incomplete
 		}
 	}
-	if os.Remove(name) != nil {
+	if finishing != "" {
+		if renameImage(name, e.finishingPath(id)) != nil {
+			return incomplete
+		}
+	} else if os.Remove(name) != nil {
 		return incomplete
 	}
 	return nil
+}
+
+func (e *Engine) removeFinishing(id string) {
+	if !requestID.MatchString(id) {
+		return
+	}
+	path := e.finishingPath(id)
+	data, err := readSmall(path, 256)
+	var marker string
+	if err == nil && json.Unmarshal(data, &marker) == nil && marker == id {
+		_ = os.Remove(path)
+	}
 }
 
 func (e *Engine) replay(id, digest string, idle bool) (Status, *fault) {
@@ -154,6 +222,9 @@ func (e *Engine) replay(id, digest string, idle bool) (Status, *fault) {
 	}
 	if j.RequestDigest != digest {
 		return Status{}, conflict
+	}
+	if !idle {
+		j = e.visibleReceipt(j)
 	}
 	return j.Status, nil
 }
@@ -244,13 +315,21 @@ func (e *Engine) submit(op string, in Input) (Status, *fault) {
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
-		defer lock.Close()
-		e.work(j, in)
+		// The pending marker belongs to the profile. After unlocking,
+		// only our own finalizing marker may be removed.
+		var finishing bool
+		defer func() {
+			lock.Close()
+			if finishing {
+				e.removeFinishing(j.Request)
+			}
+		}()
+		finishing = e.work(j, in)
 	}()
 	return j.Status, nil
 }
 
-func (e *Engine) work(j record, in Input) {
+func (e *Engine) work(j record, in Input) bool {
 	// The worker outlives the incoming RPC. Server shutdown interrupts the
 	// native job, but the result is still recorded under the original ID.
 	ctx, cancel := context.WithTimeout(e.ctx, time.Duration(e.c.TimeoutSeconds)*time.Second*3)
@@ -281,8 +360,9 @@ func (e *Engine) work(j record, in Input) {
 		if e.c.Personal {
 			_ = writeRecord(filepath.Join(e.c.Root, "last-job.json"), j.Request)
 		}
-		_ = e.recoverPending()
+		return e.finishPending(j.Request) == nil
 	}
+	return false
 }
 
 func (e *Engine) advance(j *record, phase string) *fault {
